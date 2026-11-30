@@ -98,8 +98,8 @@ export const PhotoSelectionScreen: React.FC = () => {
                   <div
                     className={`w-7 h-7 rounded-xl flex items-center justify-center text-xs font-black flex-shrink-0 ${
                       isSelected
-                        ? 'bg-korean-charcoal text-white'
-                        : 'bg-cream-100 text-neutral-600'
+                        ? 'bg-ischool-600 text-white shadow-touch-orange'
+                        : 'bg-ischool-50 text-neutral-600'
                     }`}
                   >
                     {index + 1}
@@ -115,11 +115,11 @@ export const PhotoSelectionScreen: React.FC = () => {
                   </div>
 
                   <div className="flex-1 min-w-0">
-                    <span className="text-xs font-bold text-korean-charcoal block truncate">
-                      รูปช็อตที่ {index + 1}
+                    <span className="text-xs font-bold text-neutral-900 block truncate">
+                      {t.shotNumber.replace('{num}', (index + 1).toString())}
                     </span>
                     <span className="text-[11px] text-neutral-400 font-semibold">
-                      {isSelected ? '✓ กำลังเลือกอยู่นี้' : 'แตะเพื่อเลือก'}
+                      {isSelected ? t.selectedNow : t.tapToSelect}
                     </span>
                   </div>
                 </button>
@@ -129,7 +129,7 @@ export const PhotoSelectionScreen: React.FC = () => {
         </div>
 
         {/* Right Side: Interactive Template Frame Preview */}
-        <div className="relative flex items-center justify-center p-3 bg-white rounded-3xl border-2 border-cream-200 shadow-soft max-h-[58vh] h-full overflow-hidden">
+        <div className="relative flex items-center justify-center p-3 bg-white rounded-3xl border-2 border-ischool-100 shadow-soft max-h-[58vh] h-full overflow-hidden">
           <div
             className="relative rounded-2xl shadow-inner overflow-hidden select-none"
             style={{
@@ -162,7 +162,7 @@ export const PhotoSelectionScreen: React.FC = () => {
                     height: `${heightPct}%`,
                     borderRadius: slot.radius ? `${slot.radius * 0.4}px` : 0
                   }}
-                  title={`คลิกเพื่อใส่รูปที่ ${selectedShotIndex + 1} ในช่องนี้`}
+                  title={t.clickToPlaceInSlot.replace('{shot}', (selectedShotIndex + 1).toString())}
                 >
                   {imgSrc && (
                     <img
@@ -173,15 +173,15 @@ export const PhotoSelectionScreen: React.FC = () => {
                   )}
 
                   {/* Slot Hover & Active Overlay */}
-                  <div className="absolute inset-0 bg-korean-charcoal/20 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                    <span className="px-2 py-1 rounded-lg bg-black/70 text-white text-[11px] font-bold">
-                      ใส่รูปที่ {selectedShotIndex + 1}
+                  <div className="absolute inset-0 bg-ischool-900/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                    <span className="px-2 py-1 rounded-lg bg-black/75 text-white text-[11px] font-bold">
+                      {t.placePhotoSlot.replace('{slot}', (selectedShotIndex + 1).toString())}
                     </span>
                   </div>
 
                   {/* Current Assigned Badge */}
                   <div className="absolute top-1 left-1 px-1.5 py-0.5 rounded-md bg-black/60 text-white text-[10px] font-black pointer-events-none">
-                    รูป {assignedShotIdx + 1}
+                    {t.slotPhotoBadge.replace('{num}', (assignedShotIdx + 1).toString())}
                   </div>
                 </div>
               );

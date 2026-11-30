@@ -26,18 +26,18 @@ export const HomeScreen: React.FC = () => {
     <div className="flex-1 flex flex-col items-center justify-between px-8 py-10 max-w-5xl mx-auto w-full select-none">
       {/* Brand Hero */}
       <div className="text-center my-auto flex flex-col items-center animate-pop">
-        <div className="w-28 h-28 rounded-3xl bg-korean-charcoal text-white flex items-center justify-center shadow-glow mb-8 relative">
-          <Sparkles className="w-14 h-14 text-korean-butter animate-pulse" />
-          <div className="absolute -bottom-2 -right-2 px-3 py-1 rounded-full bg-cream-100 text-korean-charcoal text-[11px] font-black border border-cream-300 shadow-soft">
-            KOREAN STUDIO
+        <div className="paper-card w-24 h-24 rounded-3xl bg-ischool-600 text-white flex items-center justify-center mb-8 relative">
+          <Sparkles className="w-12 h-12" />
+          <div className="paper-card absolute -bottom-2.5 -right-3 px-3 py-1 rounded-full bg-white text-ischool-700 text-xs font-black border border-neutral-200">
+            {t.heroBadge}
           </div>
         </div>
 
-        <h1 className="text-5xl md:text-6xl font-black text-korean-charcoal tracking-tight mb-4">
+        <h1 className="paper-highlight text-5xl md:text-6xl font-black text-neutral-900 tracking-tight mb-4 px-2">
           {t.homeTitle}
         </h1>
 
-        <p className="text-xl md:text-2xl text-neutral-500 font-medium max-w-2xl leading-relaxed mb-10">
+        <p className="text-xl md:text-2xl text-neutral-600 font-medium max-w-2xl leading-relaxed mb-10">
           {t.homeSubtitle}
         </p>
 
@@ -45,20 +45,21 @@ export const HomeScreen: React.FC = () => {
         <TouchButton
           onClick={startNewSession}
           disabled={isLoading}
+          variant="primary"
           size="xl"
-          className="w-full max-w-md py-7 text-2xl tracking-wide gap-4 shadow-2xl active:scale-95 bg-korean-charcoal text-white hover:bg-neutral-800"
-          icon={<ArrowRight className="w-8 h-8 text-korean-butter" />}
+          className="w-full max-w-md py-7 text-2xl tracking-wide gap-4 active:scale-95"
+          icon={<ArrowRight className="w-8 h-8" />}
         >
           {isLoading ? t.loading : t.start}
         </TouchButton>
 
-        <p className="text-sm font-semibold text-neutral-400 mt-5 tracking-wide animate-pulse-subtle">
+        <p className="text-sm font-semibold text-neutral-500 mt-5">
           {t.homeTouchInstruction}
         </p>
       </div>
 
       {/* System Hardware Readiness Indicator */}
-      <div className="w-full max-w-xl bg-white/70 backdrop-blur-md rounded-2xl p-4 border border-cream-200 shadow-soft flex items-center justify-around text-sm font-semibold">
+      <div className="paper-card w-full max-w-xl bg-white rounded-2xl p-4 border border-neutral-200 flex items-center justify-around text-sm font-semibold">
         {/* Camera Indicator */}
         <div className="flex items-center gap-3">
           <div className={`p-2 rounded-xl ${cameraReady ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>

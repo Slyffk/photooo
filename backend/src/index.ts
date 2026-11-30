@@ -63,7 +63,7 @@ app.use('/api/settings', settingsRouter);
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
-    kiosk: 'HARU PHOTO BOOTH',
+    kiosk: 'iSchool x MobiLib Photo Booth',
     time: new Date().toISOString(),
     ip: getLocalIpAddress()
   });

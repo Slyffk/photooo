@@ -12,6 +12,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { useAdmin, type AdminTab } from '../../context/AdminContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { AdminDashboardView } from './AdminDashboardView';
 import { AdminSessionsView } from './AdminSessionsView';
 import { AdminTemplatesView } from './AdminTemplatesView';
@@ -30,6 +31,7 @@ export const AdminLayout: React.FC = () => {
     logout,
     adminUser
   } = useAdmin();
+  const { t } = useLanguage();
 
   if (!isAdminOpen || !isAuthenticated) return null;
 
@@ -44,21 +46,21 @@ export const AdminLayout: React.FC = () => {
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex bg-cream-50 select-none animate-pop overflow-hidden">
+    <div className="fixed inset-0 z-50 flex bg-neutral-50 select-none animate-pop overflow-hidden">
       {/* Admin Sidebar */}
-      <aside className="w-64 bg-white border-r border-cream-200 p-5 flex flex-col justify-between shadow-soft">
+      <aside className="w-64 bg-white border-r border-neutral-200 p-5 flex flex-col justify-between">
         <div>
           {/* Logo & App */}
           <div className="flex items-center gap-3 mb-8">
-            <div className="w-10 h-10 rounded-2xl bg-korean-charcoal text-white flex items-center justify-center shadow-touch">
-              <Sparkles className="w-5 h-5 text-korean-butter" />
+            <div className="w-10 h-10 rounded-2xl bg-ischool-600 text-white flex items-center justify-center">
+              <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-black text-korean-charcoal leading-none">
-                HARU ADMIN
+              <h2 className="text-base font-black text-neutral-900 leading-none">
+                {t.appName}
               </h2>
-              <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest mt-1 block">
-                Kiosk Controller
+              <span className="text-xs font-semibold text-ischool-600 mt-1 block">
+                {t.adminConsoleSubtitle}
               </span>
             </div>
           </div>
@@ -69,10 +71,10 @@ export const AdminLayout: React.FC = () => {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-bold transition-colors cursor-pointer ${
                   activeTab === tab.id
-                    ? 'bg-korean-charcoal text-white shadow-touch'
-                    : 'text-neutral-500 hover:text-neutral-900 hover:bg-cream-100'
+                    ? 'bg-ischool-600 text-white'
+                    : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100'
                 }`}
               >
                 {tab.icon}
@@ -83,10 +85,10 @@ export const AdminLayout: React.FC = () => {
         </div>
 
         {/* Bottom Actions */}
-        <div className="flex flex-col gap-2 pt-4 border-t border-cream-200">
+        <div className="flex flex-col gap-2 pt-4 border-t border-neutral-200">
           <button
             onClick={() => setIsAdminOpen(false)}
-            className="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-cream-100 text-neutral-700 hover:bg-cream-200 text-xs font-bold cursor-pointer transition-colors"
+            className="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-neutral-100 text-neutral-700 hover:bg-neutral-200 text-xs font-bold cursor-pointer transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Return to Kiosk</span>

@@ -21,7 +21,7 @@ export const FinalPreviewScreen: React.FC = () => {
     <div className="flex-1 flex flex-col justify-between px-6 py-4 max-w-6xl mx-auto w-full select-none animate-pop">
       {/* Title */}
       <div className="text-center mb-3">
-        <h2 className="text-3xl font-black text-korean-charcoal tracking-tight">
+        <h2 className="text-3xl font-black text-neutral-900 tracking-tight">
           {t.previewTitle}
         </h2>
         <p className="text-sm text-neutral-500 font-medium">
@@ -39,7 +39,7 @@ export const FinalPreviewScreen: React.FC = () => {
           />
 
           <div className="absolute top-6 right-6 px-3 py-1 rounded-full bg-black/60 backdrop-blur-md text-white text-[11px] font-black tracking-wider uppercase flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-korean-butter" />
+            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
             <span>300 DPI HI-RES</span>
           </div>
         </div>
@@ -60,7 +60,7 @@ export const FinalPreviewScreen: React.FC = () => {
           variant="primary"
           size="lg"
           onClick={() => setScreen('PRINT_DOWNLOAD')}
-          icon={<Printer className="w-5 h-5 text-korean-butter" />}
+          icon={<Printer className="w-5 h-5 text-white" />}
         >
           {t.proceedToPrint}
         </TouchButton>

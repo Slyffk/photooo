@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { Lock, User, KeyRound, X, AlertCircle } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { TouchButton } from '../common/TouchButton';
 
 export const AdminLoginModal: React.FC = () => {
   const { isAdminOpen, setIsAdminOpen, isAuthenticated, login, error } = useAdmin();
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('admin123');
+  const { t } = useLanguage();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isAdminOpen || isAuthenticated) return null;
@@ -19,25 +21,26 @@ export const AdminLoginModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl border border-cream-200 animate-pop relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+      <div className="paper-card bg-white rounded-3xl p-8 max-w-md w-full border-2 border-neutral-200 animate-pop relative">
         <button
           onClick={() => setIsAdminOpen(false)}
-          className="absolute top-6 right-6 p-2 rounded-xl text-neutral-400 hover:text-neutral-800 hover:bg-cream-100 cursor-pointer"
+          aria-label={t.cancel}
+          className="absolute top-6 right-6 p-2 rounded-xl text-neutral-400 hover:text-neutral-800 hover:bg-neutral-100 cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
 
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-korean-charcoal text-white flex items-center justify-center shadow-touch">
-            <Lock className="w-6 h-6 text-korean-butter" />
+          <div className="w-12 h-12 rounded-2xl bg-ischool-600 text-white flex items-center justify-center">
+            <Lock className="w-6 h-6" />
           </div>
           <div>
-            <h3 className="text-xl font-black text-korean-charcoal">
-              Admin Authentication
+            <h3 className="text-xl font-black text-neutral-900">
+              {t.adminAuthTitle}
             </h3>
-            <p className="text-xs font-semibold text-neutral-400">
-              Photo Booth Kiosk Management
+            <p className="text-xs font-semibold text-neutral-500">
+              {t.adminAuthSubtitle}
             </p>
           </div>
         </div>
@@ -51,39 +54,37 @@ export const AdminLoginModal: React.FC = () => {
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div>
-            <label className="block text-xs font-black uppercase tracking-wider text-neutral-500 mb-1.5">
-              Username
+            <label className="block text-xs font-bold text-neutral-600 mb-1.5">
+              {t.adminUsernameLabel}
             </label>
             <div className="relative flex items-center">
               <User className="w-5 h-5 text-neutral-400 absolute left-4 pointer-events-none" />
               <input
                 type="text"
                 required
+                autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-cream-300 font-bold text-sm focus:outline-none focus:border-korean-charcoal bg-cream-50"
+                className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-neutral-300 font-bold text-sm focus:outline-none focus:border-ischool-600 bg-neutral-50"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-black uppercase tracking-wider text-neutral-500 mb-1.5">
-              Password
+            <label className="block text-xs font-bold text-neutral-600 mb-1.5">
+              {t.adminPasswordLabel}
             </label>
             <div className="relative flex items-center">
               <KeyRound className="w-5 h-5 text-neutral-400 absolute left-4 pointer-events-none" />
               <input
                 type="password"
                 required
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-cream-300 font-bold text-sm focus:outline-none focus:border-korean-charcoal bg-cream-50"
+                className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-neutral-300 font-bold text-sm focus:outline-none focus:border-ischool-600 bg-neutral-50"
               />
             </div>
-          </div>
-
-          <div className="text-[11px] text-neutral-400 bg-cream-100 p-2.5 rounded-xl">
-            Default credentials: <span className="font-bold text-neutral-600">admin / admin123</span>
           </div>
 
           <TouchButton
@@ -93,7 +94,7 @@ export const AdminLoginModal: React.FC = () => {
             disabled={isSubmitting}
             className="mt-2 w-full"
           >
-            {isSubmitting ? 'Authenticating...' : 'Sign In'}
+            {isSubmitting ? t.adminSigningIn : t.adminSignIn}
           </TouchButton>
         </form>
       </div>

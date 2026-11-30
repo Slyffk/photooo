@@ -18,43 +18,43 @@ export const ModeSelectionScreen: React.FC = () => {
     color: string;
     shotsCount: number;
   }> = [
-    {
-      id: 'strip',
-      title: t.stripMode,
-      description: t.stripDesc,
-      badge: '4 SHOTS • CLASSIC',
-      icon: <Columns3 className="w-12 h-12 text-korean-charcoal" />,
-      color: 'bg-korean-butter/60 border-amber-200 hover:border-amber-400',
-      shotsCount: 4
-    },
-    {
-      id: 'single',
-      title: t.singleMode,
-      description: t.singleDesc,
-      badge: '1 SHOT • PORTRAIT',
-      icon: <Square className="w-12 h-12 text-korean-charcoal" />,
-      color: 'bg-korean-mint/60 border-emerald-200 hover:border-emerald-400',
-      shotsCount: 1
-    },
-    {
-      id: 'collage',
-      title: t.collageMode,
-      description: t.collageDesc,
-      badge: '4 SHOTS • 2x2 GRID',
-      icon: <Grid2X2 className="w-12 h-12 text-korean-charcoal" />,
-      color: 'bg-korean-lavender/60 border-purple-200 hover:border-purple-400',
-      shotsCount: 4
-    },
-    {
-      id: 'group',
-      title: t.groupMode,
-      description: t.groupDesc,
-      badge: '3 SHOTS • WIDE ANGLE',
-      icon: <Users2 className="w-12 h-12 text-korean-charcoal" />,
-      color: 'bg-korean-pink/60 border-rose-200 hover:border-rose-400',
-      shotsCount: 3
-    }
-  ];
+      {
+        id: 'strip',
+        title: t.stripMode,
+        description: t.stripDesc,
+        badge: t.stripBadge,
+        icon: <Columns3 className="w-12 h-12 text-ischool-700" />,
+        color: 'bg-orange-50/70 border-orange-200 hover:border-ischool-500 hover:shadow-glow-orange',
+        shotsCount: 4
+      },
+      {
+        id: 'single',
+        title: t.singleMode,
+        description: t.singleDesc,
+        badge: t.singleBadge,
+        icon: <Square className="w-12 h-12 text-ischool-700" />,
+        color: 'bg-amber-50/70 border-amber-200 hover:border-ischool-500 hover:shadow-glow-orange',
+        shotsCount: 1
+      },
+      {
+        id: 'collage',
+        title: t.collageMode,
+        description: t.collageDesc,
+        badge: t.collageBadge,
+        icon: <Grid2X2 className="w-12 h-12 text-ischool-700" />,
+        color: 'bg-orange-50/70 border-orange-200 hover:border-ischool-500 hover:shadow-glow-orange',
+        shotsCount: 4
+      },
+      {
+        id: 'group',
+        title: t.groupMode,
+        description: t.groupDesc,
+        badge: t.groupBadge,
+        icon: <Users2 className="w-12 h-12 text-ischool-700" />,
+        color: 'bg-amber-50/70 border-amber-200 hover:border-ischool-500 hover:shadow-glow-orange',
+        shotsCount: 3
+      }
+    ];
 
   return (
     <div className="flex-1 flex flex-col justify-between px-8 py-6 max-w-6xl mx-auto w-full select-none animate-pop">

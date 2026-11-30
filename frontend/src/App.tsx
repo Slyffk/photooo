@@ -1,26 +1,59 @@
 import React from 'react';
-import { LanguageProvider } from './context/LanguageContext';
+import { LanguageProvider, useLanguage } from './context/LanguageContext';
+import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { KioskProvider, useKiosk } from './context/KioskContext';
 import { AdminProvider } from './context/AdminContext';
+import { displaySync } from './services/displaySync';
 import { KioskHeader } from './components/common/KioskHeader';
 import { HomeScreen } from './components/kiosk/HomeScreen';
 import { ModeSelectionScreen } from './components/kiosk/ModeSelectionScreen';
 import { TemplateSelectionScreen } from './components/kiosk/TemplateSelectionScreen';
 import { CameraCaptureScreen } from './components/kiosk/CameraCaptureScreen';
-import { PhotoSelectionScreen } from './components/kiosk/PhotoSelectionScreen';
-import { PhotoEditorScreen } from './components/kiosk/PhotoEditorScreen';
 import { FinalPreviewScreen } from './components/kiosk/FinalPreviewScreen';
 import { PrintAndDownloadScreen } from './components/kiosk/PrintAndDownloadScreen';
 import { SessionCompleteScreen } from './components/kiosk/SessionCompleteScreen';
+import { CustomerDisplayScreen } from './components/kiosk/CustomerDisplayScreen';
 import { AdminLoginModal } from './components/admin/AdminLoginModal';
 import { AdminLayout } from './components/admin/AdminLayout';
 import { AlertCircle, X } from 'lucide-react';
 
 const KioskApp: React.FC = () => {
-  const { screen, error, setError } = useKiosk();
+  const { screen, error, setError, template, finalPhoto, capturedPhotos, isLoading } = useKiosk();
+  const { language, t } = useLanguage();
+  const { theme } = useTheme();
+
+  React.useEffect(() => {
+    const photoUrls = capturedPhotos.map(
+      (p) => p.dataUrl || (p.file_path ? `/storage/sessions/${p.session_id}/captured/${p.original_filename}` : '')
+    );
+
+    displaySync.broadcast({
+      screen,
+      language,
+      templateName: language === 'th' ? template?.name_th : template?.name_en,
+      templateThumbnailUrl: template?.thumbnail_url,
+      templateOverlayUrl: template?.overlay_url || template?.thumbnail_url,
+      templateSlotsJson: template?.photo_slots_json,
+      canvasWidth: template?.canvas_width,
+      canvasHeight: template?.canvas_height,
+      capturedPhotoUrls: photoUrls,
+      finalPhotoJpgUrl: finalPhoto?.jpgUrl,
+      finalPhotoGifUrl: finalPhoto?.gifUrl,
+      isComposing: isLoading && screen === 'CAMERA',
+      countdown: null,
+      flash: false
+    });
+  }, [screen, language, template, finalPhoto, capturedPhotos, isLoading]);
 
   return (
-    <div className="relative w-screen h-screen flex flex-col bg-cream-50 overflow-hidden font-sans">
+    <div
+      data-theme={theme}
+      className={`relative w-screen h-screen flex flex-col overflow-hidden font-sans transition-colors duration-200 ${
+        theme === 'paper'
+          ? 'theme-paper-bg'
+          : 'bg-ischool-50'
+      }`}
+    >
       {/* Kiosk Navigation Header */}
       <KioskHeader />
 
@@ -46,11 +79,17 @@ const KioskApp: React.FC = () => {
         {screen === 'MODE_SELECT' && <ModeSelectionScreen />}
         {screen === 'TEMPLATE_SELECT' && <TemplateSelectionScreen />}
         {screen === 'CAMERA' && <CameraCaptureScreen />}
-        {screen === 'PHOTO_SELECT' && <PhotoSelectionScreen />}
-        {screen === 'PHOTO_EDIT' && <PhotoEditorScreen />}
         {screen === 'FINAL_PREVIEW' && <FinalPreviewScreen />}
         {screen === 'PRINT_DOWNLOAD' && <PrintAndDownloadScreen />}
         {screen === 'COMPLETE' && <SessionCompleteScreen />}
+
+        {/* Processing / Composing Loading Overlay */}
+        {isLoading && screen === 'CAMERA' && (
+          <div className="absolute inset-0 z-40 bg-white/95 flex flex-col items-center justify-center gap-4 animate-pop">
+            <div className="w-16 h-16 rounded-full border-4 border-ischool-200 border-t-ischool-600 animate-spin" />
+            <p className="text-xl font-black text-neutral-900">{t.loading}</p>
+          </div>
+        )}
       </main>
 
       {/* Admin Protected Modals */}
@@ -61,14 +100,24 @@ const KioskApp: React.FC = () => {
 };
 
 export const App: React.FC = () => {
+  const isDisplayRoute =
+    typeof window !== 'undefined' &&
+    (window.location.pathname === '/display' || window.location.search.includes('display=1'));
+
   return (
-    <LanguageProvider>
-      <AdminProvider>
-        <KioskProvider>
-          <KioskApp />
-        </KioskProvider>
-      </AdminProvider>
-    </LanguageProvider>
+    <ThemeProvider>
+      <LanguageProvider>
+        {isDisplayRoute ? (
+          <CustomerDisplayScreen />
+        ) : (
+          <AdminProvider>
+            <KioskProvider>
+              <KioskApp />
+            </KioskProvider>
+          </AdminProvider>
+        )}
+      </LanguageProvider>
+    </ThemeProvider>
   );
 };
 

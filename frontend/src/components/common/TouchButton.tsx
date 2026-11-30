@@ -18,14 +18,14 @@ export const TouchButton: React.FC<TouchButtonProps> = ({
   disabled,
   ...props
 }) => {
-  const baseStyles = 'inline-flex items-center justify-center font-bold transition-all duration-200 active:scale-95 select-none rounded-2xl cursor-pointer disabled:opacity-50 disabled:pointer-events-none disabled:active:scale-100 shadow-touch';
+  const baseStyles = 'inline-flex items-center justify-center font-bold transition-colors duration-150 active:scale-95 select-none rounded-2xl cursor-pointer disabled:opacity-50 disabled:pointer-events-none disabled:active:scale-100';
 
   const variants = {
-    primary: 'bg-korean-charcoal text-white hover:bg-neutral-800 shadow-korean-charcoal/20',
-    secondary: 'bg-cream-100 text-korean-charcoal hover:bg-cream-200 border border-cream-300 shadow-soft',
-    outline: 'bg-transparent border-2 border-korean-charcoal text-korean-charcoal hover:bg-cream-100',
-    subtle: 'bg-cream-200/60 text-korean-charcoal hover:bg-cream-200 shadow-none',
-    danger: 'bg-rose-500 text-white hover:bg-rose-600 shadow-rose-500/20'
+    primary: 'paper-btn-primary bg-ischool-600 text-white hover:bg-ischool-700',
+    secondary: 'paper-card bg-white text-neutral-800 hover:bg-ischool-50 border border-neutral-200',
+    outline: 'bg-transparent border-2 border-ischool-600 text-ischool-600 hover:bg-ischool-50',
+    subtle: 'bg-ischool-50 text-ischool-700 hover:bg-ischool-100',
+    danger: 'bg-rose-600 text-white hover:bg-rose-700'
   };
 
   const sizes = {

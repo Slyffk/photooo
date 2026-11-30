@@ -54,10 +54,10 @@ export function seedDatabase(): void {
   if (existingPackages.count === 0) {
     const packages = [
       {
-        name_en: 'Korean Photo Strip',
-        name_th: 'โฟโต้สตริป 4 ช็อต สไตล์เกาหลี',
-        description_en: 'Classic 4-cut vertical strip, perfect for bookmark or phone case',
-        description_th: 'สตริปแนวตั้งยอดนิยม 4 ช็อต คลาสสิก เหมาะสำหรับพกพาหรือติดเคสมือถือ',
+        name_en: 'Photo Strip 4-Cut',
+        name_th: 'โฟโต้สตริป 4 ช็อต สไตล์คลาสสิก',
+        description_en: 'Classic 4-cut vertical strip, perfect for bookmark or souvenir',
+        description_th: 'สตริปแนวตั้งยอดนิยม 4 ช็อต คลาสสิก เหมาะสำหรับพกพาหรือเก็บเป็นที่ระลึก',
         mode: 'strip',
         photo_count: 4,
         display_order: 1
@@ -269,8 +269,8 @@ export function seedDatabase(): void {
 
   // 5. Seed System Settings
   const defaultSettings: Array<[string, string, string]> = [
-    ['business_name', 'HARU MOMENTS PHOTO BOOTH', 'Brand and business display name'],
-    ['business_tagline', 'Self Photo Studio & Memory Kiosk', 'Tagline shown on kiosk home'],
+    ['business_name', 'iSchool x MobiLib Photo Booth', 'Brand and business display name'],
+    ['business_tagline', 'Information Science & MobiLib Lab, Khon Kaen University', 'Tagline shown on kiosk home'],
     ['countdown_seconds', '5', 'Default camera countdown duration (3, 5, or 10 seconds)'],
     ['session_timeout_seconds', '240', 'Max idle timeout before session resets'],
     ['completion_timeout_seconds', '30', 'Auto return to home after completion'],

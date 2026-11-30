@@ -159,8 +159,10 @@ export class CameraAdapter {
       throw new Error('Failed to get 2D canvas context');
     }
 
-    // Un-mirror image if it was mirrored for user preview
+    // Mirror horizontally to match the live mirror preview
     ctx.save();
+    ctx.translate(width, 0);
+    ctx.scale(-1, 1);
     ctx.drawImage(video, 0, 0, width, height);
     ctx.restore();
 

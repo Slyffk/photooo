@@ -301,7 +301,7 @@ export const PhotoEditorScreen: React.FC = () => {
                     onClick={() => setEditState((prev) => ({ ...prev, filter: f.id }))}
                     className={`py-3.5 px-4 rounded-2xl font-bold text-sm transition-all text-center border-2 cursor-pointer active:scale-95 ${
                       editState.filter === f.id
-                        ? 'bg-korean-charcoal text-white border-korean-charcoal shadow-touch'
+                        ? 'bg-ischool-600 text-white border-ischool-600 shadow-touch-orange'
                         : 'bg-cream-50 text-neutral-700 border-cream-200 hover:bg-cream-100'
                     }`}
                   >
