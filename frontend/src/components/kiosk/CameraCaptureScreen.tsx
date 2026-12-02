@@ -1,9 +1,9 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { Camera, RefreshCw, Volume2, VolumeX, Sparkles, AlertCircle, CheckCircle2, RotateCcw, Clock } from 'lucide-react';
+import { Camera, RefreshCw, Volume2, VolumeX, Sparkles, AlertCircle, CheckCircle2, RotateCcw, FlipHorizontal2 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useKiosk } from '../../context/KioskContext';
 import { TouchButton } from '../common/TouchButton';
-import { cameraAdapter, type VideoDeviceInfo } from '../../services/cameraAdapter';
+import { cameraAdapter, PREFERRED_CAMERA_STORAGE_KEY, type VideoDeviceInfo } from '../../services/cameraAdapter';
 import { soundService } from '../../services/audioService';
 import { wsClient } from '../../services/websocket';
 import { displaySync } from '../../services/displaySync';
@@ -21,6 +21,9 @@ export const CameraCaptureScreen: React.FC = () => {
   const [isCapturing, setIsCapturing] = useState<boolean>(false);
   const [flashActive, setFlashActive] = useState<boolean>(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [isMirrored, setIsMirrored] = useState<boolean>(
+    () => localStorage.getItem('ischool_kiosk_mirror') !== 'false'
+  );
   const [isSimulatedFeed, setIsSimulatedFeed] = useState<boolean>(false);
   const [permissionDenied, setPermissionDenied] = useState<boolean>(false);
   const [latestShotPreview, setLatestShotPreview] = useState<string | null>(null);
@@ -51,15 +54,16 @@ export const CameraCaptureScreen: React.FC = () => {
   // Next slot index to capture (1-based: 1..totalShots)
   const currentShotIndex = Math.min(capturedPhotos.length + 1, totalShots);
 
-  // Sync countdown, flash, and shot progress to Customer TV Display
+  // Sync countdown, flash, mirror, and shot progress to Customer TV Display
   useEffect(() => {
     displaySync.broadcast({
       countdown: currentCountdown,
       flash: flashActive,
       currentShot: currentShotIndex,
-      totalShots
+      totalShots,
+      mirror: isMirrored
     });
-  }, [currentCountdown, flashActive, currentShotIndex, totalShots]);
+  }, [currentCountdown, flashActive, currentShotIndex, totalShots, isMirrored]);
 
   // Current active slot for the currentShotIndex
   const activeSlot = React.useMemo(() => {
@@ -88,35 +92,94 @@ export const CameraCaptureScreen: React.FC = () => {
   const videoHeightPct = activeSlot ? (activeSlot.height / totalBoxHeight) * 100 : 100;
   const videoRadius = activeSlot?.radius ? Math.min(24, activeSlot.radius * 1.5) : 16;
 
-  // Initialize camera preview - request real physical camera directly
-  const initCamera = useCallback(async (targetDeviceId?: string) => {
+  // Initialize camera preview - automatically use saved/physical camera, yielding TV tab only if driver locks single-client
+  const relayTimerRef = useRef<number | null>(null);
+  const yieldedRef = useRef<boolean>(false);
+  const isMirroredRef = useRef<boolean>(isMirrored);
+
+  useEffect(() => {
+    isMirroredRef.current = isMirrored;
+  }, [isMirrored]);
+
+  const startRelayLoop = useCallback(() => {
+    if (relayTimerRef.current) window.clearInterval(relayTimerRef.current);
+    const canvas = document.createElement('canvas');
+    relayTimerRef.current = window.setInterval(() => {
+      const video = videoRef.current;
+      if (!video || video.readyState < 2 || !video.videoWidth) return;
+      const w = 640;
+      const h = Math.round((video.videoHeight / video.videoWidth) * w);
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.save();
+      if (isMirroredRef.current) {
+        ctx.translate(w, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(video, 0, 0, w, h);
+      ctx.restore();
+      displaySync.broadcast({ relayFrameDataUrl: canvas.toDataURL('image/jpeg', 0.72) });
+    }, 55);
+  }, []);
+
+  const initCamera = useCallback(async (targetDeviceId?: string, isCancelled?: () => boolean) => {
     if (!videoRef.current) return;
 
     setPermissionDenied(false);
-    const res = await cameraAdapter.startStream(videoRef.current, targetDeviceId);
+    const savedId = targetDeviceId || localStorage.getItem(PREFERRED_CAMERA_STORAGE_KEY) || undefined;
+    let res = await cameraAdapter.startStream(videoRef.current, savedId);
+    if (isCancelled?.()) return;
+
+    // If hardware driver refused simultaneous access because TV Display held it, claim it for Capture and relay preview
+    if (res.isSimulated && !res.permissionDenied && res.error) {
+      yieldedRef.current = true;
+      displaySync.broadcast({ requestCameraYield: true });
+      await new Promise((r) => setTimeout(r, 420));
+      if (isCancelled?.() || !videoRef.current) return;
+      res = await cameraAdapter.startStream(videoRef.current, savedId);
+      if (isCancelled?.()) return;
+    }
+
+    if (!res.success && !res.isSimulated) return;
 
     setCameras(res.devices);
     if (res.activeDeviceId) {
       setSelectedCameraId(res.activeDeviceId);
+      displaySync.broadcast({ cameraDeviceId: res.activeDeviceId });
     }
     setIsSimulatedFeed(res.isSimulated);
     setPermissionDenied(!!res.permissionDenied);
-  }, []);
+
+    if (!res.isSimulated && yieldedRef.current) {
+      startRelayLoop();
+    }
+  }, [startRelayLoop]);
 
   useEffect(() => {
-    let mounted = true;
-
-    initCamera();
+    let cancelled = false;
+    initCamera(undefined, () => cancelled);
 
     return () => {
-      mounted = false;
+      cancelled = true;
+      if (relayTimerRef.current) {
+        window.clearInterval(relayTimerRef.current);
+        relayTimerRef.current = null;
+      }
       cameraAdapter.stopStream();
+      if (yieldedRef.current) {
+        displaySync.broadcast({ requestCameraYield: false });
+        yieldedRef.current = false;
+      }
     };
   }, [initCamera]);
 
-  // Handle camera switch
+  // Handle camera switch & sync to TV Display
   const handleSwitchCamera = async (deviceId: string) => {
     setSelectedCameraId(deviceId);
+    localStorage.setItem(PREFERRED_CAMERA_STORAGE_KEY, deviceId);
+    displaySync.broadcast({ cameraDeviceId: deviceId });
     if (videoRef.current) {
       const res = await cameraAdapter.startStream(videoRef.current, deviceId);
       setIsSimulatedFeed(res.isSimulated);
@@ -178,7 +241,7 @@ export const CameraCaptureScreen: React.FC = () => {
       triggerFlash();
       soundService.playShutterSound();
 
-      const base64 = cameraAdapter.captureFrame();
+      const base64 = cameraAdapter.captureFrame(isMirrored);
       setLatestShotPreview(base64);
 
       await addCapturedPhoto(currentShotIndex, base64);
@@ -188,7 +251,7 @@ export const CameraCaptureScreen: React.FC = () => {
       setIsCapturing(false);
       setCurrentCountdown(null);
     }
-  }, [isCapturing, isAllDone, capturedPhotos.length, totalShots, countdownSeconds, currentShotIndex, triggerFlash, addCapturedPhoto]);
+  }, [isCapturing, isAllDone, capturedPhotos.length, totalShots, countdownSeconds, currentShotIndex, isMirrored, triggerFlash, addCapturedPhoto]);
 
   // Keyboard shortcut listener: Spacebar or Enter triggers shot
   useEffect(() => {
@@ -227,18 +290,8 @@ export const CameraCaptureScreen: React.FC = () => {
       {/* Top Bar with Camera Controls & Photographer Status */}
       <div className="flex-shrink-0 flex items-center justify-between z-10 mb-2">
         <div className="flex items-center gap-3">
-          {/* Active Shot Badge */}
-          <div className="paper-card px-4 py-2 rounded-2xl bg-white border border-neutral-200 flex items-center gap-2.5">
-            <span className="w-3 h-3 rounded-full bg-rose-500" />
-            <span className="text-sm font-black text-neutral-900">
-              {t.cameraShotProgress
-                .replace('{current}', String(Math.min(currentShotIndex, totalShots)))
-                .replace('{total}', String(totalShots))}
-            </span>
-          </div>
-
           {/* Shot Progress Dots */}
-          <div className="paper-card hidden sm:flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-2xl border border-neutral-200">
+          <div className="paper-card flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-2xl border border-neutral-200">
             {Array.from({ length: totalShots }).map((_, idx) => {
               const shotNum = idx + 1;
               const isCaptured = shotNum < currentShotIndex;
@@ -265,31 +318,12 @@ export const CameraCaptureScreen: React.FC = () => {
             })}
           </div>
 
-          {isSimulatedFeed && (
-            <button
-              onClick={() => initCamera()}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold border border-amber-300 cursor-pointer active:scale-95 transition-colors"
-              title={t.cameraConnectRealHint}
-            >
-              <Camera className="w-4 h-4 text-amber-700" />
-              <span>{t.cameraSimulatedBadge}</span>
-            </button>
-          )}
-
           {permissionDenied && (
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-100 text-rose-800 text-xs font-bold border border-rose-300">
               <AlertCircle className="w-4 h-4 text-rose-600" />
               <span>{t.cameraAllowPrompt}</span>
             </div>
           )}
-        </div>
-
-        {/* Central Photographer Instruction Pill */}
-        <div className="paper-card hidden md:flex items-center gap-2 px-4 py-2 rounded-2xl bg-ischool-50 border border-ischool-200">
-          <Camera className="w-4 h-4 text-ischool-600" />
-          <span className="text-xs font-bold text-ischool-900">
-            {t.cameraPhotographerPrompt}
-          </span>
         </div>
 
         {/* Timer selector & Controls */}
@@ -324,6 +358,26 @@ export const CameraCaptureScreen: React.FC = () => {
               </button>
             ))}
           </div>
+
+          {/* Flip Horizontal Toggle */}
+          <button
+            disabled={isCapturing}
+            onClick={() => {
+              const next = !isMirrored;
+              setIsMirrored(next);
+              localStorage.setItem('ischool_kiosk_mirror', String(next));
+            }}
+            className={`paper-card flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border text-xs font-bold transition-colors cursor-pointer active:scale-95 ${
+              isMirrored
+                ? 'bg-ischool-600 text-white border-ischool-600'
+                : 'bg-white text-neutral-700 border-neutral-200 hover:bg-neutral-50'
+            }`}
+            title={t.flipCamera}
+            aria-label={t.flipCamera}
+          >
+            <FlipHorizontal2 className="w-4 h-4" />
+            <span>{t.flipCamera}</span>
+          </button>
 
           {/* Camera switcher if multiple detected */}
           {cameras.length > 1 && (
@@ -371,7 +425,7 @@ export const CameraCaptureScreen: React.FC = () => {
               autoPlay
               playsInline
               muted
-              className="w-full h-full object-cover scale-x-[-1]"
+              className={`w-full h-full object-cover ${isMirrored ? 'scale-x-[-1]' : ''}`}
             />
           </div>
 
@@ -517,15 +571,8 @@ export const CameraCaptureScreen: React.FC = () => {
           </TouchButton>
         </div>
 
-        {/* Right Info: Shutter guide hint */}
-        <div className="w-36 text-right">
-          <span className="text-xs font-bold text-neutral-500 block">
-            {t.cameraCanonHint}
-          </span>
-          <span className="text-xs text-neutral-400 block">
-            {t.cameraSpacebarHint}
-          </span>
-        </div>
+        {/* Balance right spacer */}
+        <div className="w-24" />
       </div>
     </div>
   );

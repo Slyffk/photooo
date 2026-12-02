@@ -170,19 +170,22 @@ class HotfolderService {
 
     const sessionDirs = getSessionDir(session.id);
     const timestamp = Date.now();
-    const destFilename = `shot_${shotIndex}_${timestamp}.jpg`;
-    const destPath = path.join(sessionDirs.captured, destFilename);
+    const ext = path.extname(originalFilename).toLowerCase() || '.jpg';
+    let destFilename = `shot_${shotIndex}_${timestamp}${ext}`;
+    let destPath = path.join(sessionDirs.captured, destFilename);
 
     console.log(`[Hotfolder] Processing Canon shot -> Session ${session.session_code}, Shot #${shotIndex}...`);
 
     try {
-      // 3. Process with Sharp: auto-orient via EXIF, save pristine high-res JPEG
-      const imageInstance = sharp(sourcePath).rotate();
-      const metadata = await imageInstance.metadata();
-
-      await imageInstance
-        .jpeg({ quality: 95, chromaSubsampling: '4:4:4' })
-        .toFile(destPath);
+      // 3. Preserve pristine original file bytes when no EXIF rotation is needed; otherwise write lossless PNG
+      const metadata = await sharp(sourcePath).metadata();
+      if (metadata.orientation && metadata.orientation !== 1) {
+        destFilename = `shot_${shotIndex}_${timestamp}.png`;
+        destPath = path.join(sessionDirs.captured, destFilename);
+        await sharp(sourcePath).rotate().png({ compressionLevel: 6 }).toFile(destPath);
+      } else {
+        fs.copyFileSync(sourcePath, destPath);
+      }
 
       // Generate lightweight base64 thumbnail for instant preview in touchscreen kiosk
       const thumbBuffer = await sharp(destPath)

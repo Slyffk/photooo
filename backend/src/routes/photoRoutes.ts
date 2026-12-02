@@ -33,17 +33,23 @@ photoRouter.post('/upload', async (req, res, next) => {
 
     const sessionDirs = getSessionDir(sessionId);
     const timestamp = Date.now();
-    const filename = `shot_${shotIndex}_${timestamp}.jpg`;
-    const filePath = path.join(sessionDirs.captured, filename);
-
-    // Clean base64 header if present
+    const isPng = /^data:image\/png;base64,/i.test(imageBase64);
     const base64Data = imageBase64.replace(/^data:image\/\w+;base64,/, '');
     const buffer = Buffer.from(base64Data, 'base64');
 
-    // Save pristine original photo
-    await sharp(buffer)
-      .jpeg({ quality: 95 })
-      .toFile(filePath);
+    const filename = `shot_${shotIndex}_${timestamp}.png`;
+    const filePath = path.join(sessionDirs.captured, filename);
+
+    const meta = await sharp(buffer).metadata();
+    const actualWidth = meta.width || width;
+    const actualHeight = meta.height || height;
+
+    // Write raw PNG buffer directly without re-encoding when PNG; otherwise store lossless compressed PNG
+    if (isPng) {
+      fs.writeFileSync(filePath, buffer);
+    } else {
+      await sharp(buffer).png({ compressionLevel: 6 }).toFile(filePath);
+    }
 
     const db = getDatabase();
     const now = new Date().toISOString();
@@ -51,7 +57,7 @@ photoRouter.post('/upload', async (req, res, next) => {
     const insertRes = db.prepare(`
       INSERT INTO captured_photos (session_id, shot_index, file_path, original_filename, width, height, is_selected, sort_order, created_at)
       VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
-    `).run(sessionId, shotIndex, filePath, filename, width, height, shotIndex, now);
+    `).run(sessionId, shotIndex, filePath, filename, actualWidth, actualHeight, shotIndex, now);
 
     const photoId = Number(insertRes.lastInsertRowid);
     const savedPhoto = db.prepare('SELECT * FROM captured_photos WHERE id = ?').get(photoId);
@@ -289,7 +295,7 @@ photoRouter.post('/compose', async (req, res, next) => {
         const job = await printerService.submitPrintJob({
           sessionId,
           finalPhotoId,
-          filePath: result.jpgPath,
+          filePath: result.pngPath,
           copies: Math.max(1, Math.min(4, copies)),
           paperSize: '4x6'
         });
@@ -299,11 +305,13 @@ photoRouter.post('/compose', async (req, res, next) => {
       }
     }
 
+    const pngPublicUrl = `/storage/sessions/${sessionId}/final/${path.basename(result.pngPath)}`;
+
     // Broadcast composition complete
     broadcastEvent('processing_complete', {
       sessionId,
       finalPhotoId,
-      previewUrl: `/storage/sessions/${sessionId}/final/${path.basename(result.jpgPath)}`,
+      previewUrl: pngPublicUrl,
       thumbnailUrl: `/storage/sessions/${sessionId}/final/${path.basename(result.thumbnailPath)}`,
       gifUrl
     });
@@ -313,8 +321,8 @@ photoRouter.post('/compose', async (req, res, next) => {
       data: {
         id: finalPhotoId,
         sessionId,
-        jpgUrl: `/storage/sessions/${sessionId}/final/${path.basename(result.jpgPath)}`,
-        pngUrl: `/storage/sessions/${sessionId}/final/${path.basename(result.pngPath)}`,
+        jpgUrl: pngPublicUrl,
+        pngUrl: pngPublicUrl,
         thumbnailUrl: `/storage/sessions/${sessionId}/final/${path.basename(result.thumbnailPath)}`,
         gifUrl: gifUrl || undefined,
         printJobId,

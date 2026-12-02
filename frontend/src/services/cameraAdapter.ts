@@ -1,3 +1,25 @@
+export const PREFERRED_CAMERA_STORAGE_KEY = 'ischool_selected_camera_id';
+
+export function isVirtualCameraLabel(label: string): boolean {
+  const lower = label.toLowerCase();
+  return lower.includes('obs') || lower.includes('virtual') || lower.includes('snap camera');
+}
+
+export function pickPreferredCameraId(
+  devices: VideoDeviceInfo[],
+  preferredId?: string | null
+): string {
+  const valid = devices.filter(
+    (d) => d.deviceId && d.deviceId !== 'simulated-camera' && !d.deviceId.startsWith('camera-')
+  );
+  if (valid.length === 0) return '';
+  if (preferredId && valid.some((d) => d.deviceId === preferredId)) {
+    return preferredId;
+  }
+  const physical = valid.find((d) => !isVirtualCameraLabel(d.label));
+  return physical?.deviceId || valid[0].deviceId;
+}
+
 export interface VideoDeviceInfo {
   deviceId: string;
   label: string;
@@ -18,6 +40,8 @@ export class CameraAdapter {
   private canvasElement: HTMLCanvasElement | null = null;
   private simulatedInterval: number | null = null;
   private isSimulated = false;
+  private streamEpoch = 0;
+  private pendingStart: Promise<CameraStreamResult> | null = null;
 
   /**
    * Enumerate available video input devices
@@ -32,7 +56,7 @@ export class CameraAdapter {
       const videoDevices = devices
         .filter((d) => d.kind === 'videoinput')
         .map((d, index) => ({
-          deviceId: d.deviceId || `camera-${index}`,
+          deviceId: d.deviceId || '',
           label: d.label || `Camera ${index + 1}`
         }));
 
@@ -43,8 +67,26 @@ export class CameraAdapter {
     }
   }
 
+  private releaseActiveMedia(): void {
+    if (this.stream) {
+      this.stream.getTracks().forEach((track) => track.stop());
+      this.stream = null;
+    }
+
+    if (this.simulatedInterval) {
+      clearInterval(this.simulatedInterval);
+      this.simulatedInterval = null;
+    }
+
+    if (this.videoElement) {
+      this.videoElement.srcObject = null;
+    }
+
+    this.isSimulated = false;
+  }
+
   /**
-   * Start video stream with WebRTC getUserMedia, fallback to simulator ONLY if real camera fails
+   * Start video stream with WebRTC getUserMedia, serialized across concurrent/StrictMode mounts
    */
   async startStream(
     videoEl: HTMLVideoElement,
@@ -52,10 +94,20 @@ export class CameraAdapter {
     idealWidth = 1920,
     idealHeight = 1080
   ): Promise<CameraStreamResult> {
-    this.stopStream();
+    const myEpoch = ++this.streamEpoch;
+
+    // Wait for any in-flight getUserMedia call to finish/release before touching hardware again
+    while (this.pendingStart) {
+      await this.pendingStart.catch(() => {});
+    }
+
+    if (myEpoch !== this.streamEpoch) {
+      return { success: false, isSimulated: false, devices: [] };
+    }
+
+    this.releaseActiveMedia();
     this.videoElement = videoEl;
 
-    // Only force simulator if explicitly requested
     if (deviceId === 'simulated-camera') {
       this.startSimulatedFeed(videoEl, idealWidth, idealHeight);
       return {
@@ -65,78 +117,153 @@ export class CameraAdapter {
       };
     }
 
-    // Prepare constraints: use ideal deviceId if provided, otherwise general video constraint
-    const videoConstraints: MediaTrackConstraints = {
-      width: { ideal: idealWidth },
-      height: { ideal: idealHeight }
-    };
+    const savedId =
+      typeof localStorage !== 'undefined'
+        ? localStorage.getItem(PREFERRED_CAMERA_STORAGE_KEY)
+        : null;
+    const validSavedId = savedId && !savedId.startsWith('camera-') ? savedId : undefined;
+    const requestedId =
+      deviceId && deviceId !== 'auto' && deviceId !== 'default-webcam' && !deviceId.startsWith('camera-')
+        ? deviceId
+        : validSavedId;
 
-    if (deviceId && deviceId !== 'auto' && deviceId !== 'default-webcam') {
-      videoConstraints.deviceId = { ideal: deviceId };
-    }
-
-    try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error('WebRTC getUserMedia not supported in this browser environment');
-      }
-
-      let stream: MediaStream | null = null;
-
-      // 1. First attempt with requested constraints
+    const runPromise = (async (): Promise<CameraStreamResult> => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: videoConstraints
-        });
-      } catch (firstErr: any) {
-        console.warn('First getUserMedia attempt failed, retrying with basic video constraint:', firstErr);
-        // 2. Fallback to basic { video: true } in case resolution or deviceId was overconstrained
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: true
-        });
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('WebRTC getUserMedia not supported in this browser environment');
+        }
+
+        const initialDevices = await this.listVideoDevices();
+        if (myEpoch !== this.streamEpoch) {
+          return { success: false, isSimulated: false, devices: [] };
+        }
+
+        const chosenId = requestedId || pickPreferredCameraId(initialDevices);
+        const candidateIds: Array<string | undefined> = [];
+        if (chosenId) candidateIds.push(chosenId);
+        for (const d of initialDevices) {
+          if (
+            d.deviceId &&
+            d.deviceId !== 'simulated-camera' &&
+            !d.deviceId.startsWith('camera-') &&
+            d.deviceId !== chosenId &&
+            !isVirtualCameraLabel(d.label)
+          ) {
+            candidateIds.push(d.deviceId);
+          }
+        }
+        if (candidateIds.length === 0) candidateIds.push(undefined);
+
+        let stream: MediaStream | null = null;
+        let lastErr: any = null;
+
+        for (const cid of candidateIds) {
+          if (myEpoch !== this.streamEpoch) {
+            return { success: false, isSimulated: false, devices: [] };
+          }
+          try {
+            const videoConstraints: MediaTrackConstraints = {
+              width: { ideal: idealWidth },
+              height: { ideal: idealHeight }
+            };
+            if (cid) {
+              videoConstraints.deviceId = { exact: cid };
+            }
+            const candidateStream = await navigator.mediaDevices.getUserMedia({
+              audio: false,
+              video: videoConstraints
+            });
+            if (myEpoch !== this.streamEpoch) {
+              candidateStream.getTracks().forEach((t) => t.stop());
+              return { success: false, isSimulated: false, devices: [] };
+            }
+            stream = candidateStream;
+            break;
+          } catch (attemptErr: any) {
+            lastErr = attemptErr;
+            if (attemptErr?.name === 'NotAllowedError' || attemptErr?.name === 'PermissionDeniedError') {
+              throw attemptErr;
+            }
+          }
+        }
+
+        if (!stream) {
+          if (myEpoch !== this.streamEpoch) {
+            return { success: false, isSimulated: false, devices: [] };
+          }
+          try {
+            const fallbackStream = await navigator.mediaDevices.getUserMedia({
+              audio: false,
+              video: true
+            });
+            if (myEpoch !== this.streamEpoch) {
+              fallbackStream.getTracks().forEach((t) => t.stop());
+              return { success: false, isSimulated: false, devices: [] };
+            }
+            stream = fallbackStream;
+          } catch (basicErr) {
+            throw lastErr || basicErr;
+          }
+        }
+
+        this.stream = stream;
+        videoEl.srcObject = stream;
+        await videoEl.play().catch(() => {});
+        if (myEpoch !== this.streamEpoch) {
+          this.releaseActiveMedia();
+          return { success: false, isSimulated: false, devices: [] };
+        }
+        this.isSimulated = false;
+
+        const devices = await this.listVideoDevices();
+        const activeTrack = stream.getVideoTracks()[0];
+        const activeSettings = activeTrack ? activeTrack.getSettings() : undefined;
+        const activeDeviceId = activeSettings?.deviceId || (devices[0]?.deviceId ?? '');
+        if (activeDeviceId && typeof localStorage !== 'undefined') {
+          localStorage.setItem(PREFERRED_CAMERA_STORAGE_KEY, activeDeviceId);
+        }
+
+        return {
+          success: true,
+          isSimulated: false,
+          devices: devices.length > 0 ? devices : [{ deviceId: activeDeviceId, label: activeTrack?.label || 'USB Camera' }],
+          activeDeviceId
+        };
+      } catch (err: any) {
+        if (myEpoch !== this.streamEpoch) {
+          return { success: false, isSimulated: false, devices: [] };
+        }
+        console.warn('Real camera error:', err);
+
+        const isPermissionDenied =
+          err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError';
+
+        this.startSimulatedFeed(videoEl, idealWidth, idealHeight);
+
+        return {
+          success: false,
+          isSimulated: true,
+          devices: [{ deviceId: 'simulated-camera', label: 'Simulated Studio Camera (Fallback)' }],
+          error: err?.message || 'Camera access failed',
+          permissionDenied: isPermissionDenied
+        };
       }
+    })();
 
-      this.stream = stream;
-      videoEl.srcObject = stream;
-      await videoEl.play();
-      this.isSimulated = false;
-
-      // Query devices now that permission is granted
-      const devices = await this.listVideoDevices();
-      const activeTrack = stream.getVideoTracks()[0];
-      const activeSettings = activeTrack ? activeTrack.getSettings() : undefined;
-      const activeDeviceId = activeSettings?.deviceId || (devices[0]?.deviceId ?? '');
-
-      return {
-        success: true,
-        isSimulated: false,
-        devices: devices.length > 0 ? devices : [{ deviceId: activeDeviceId, label: activeTrack?.label || 'USB Camera' }],
-        activeDeviceId
-      };
-    } catch (err: any) {
-      console.warn('Real camera error:', err);
-
-      const isPermissionDenied =
-        err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError';
-
-      // Fallback to studio test simulator
-      this.startSimulatedFeed(videoEl, idealWidth, idealHeight);
-
-      return {
-        success: false,
-        isSimulated: true,
-        devices: [{ deviceId: 'simulated-camera', label: 'Simulated Studio Camera (Fallback)' }],
-        error: err?.message || 'Camera access failed',
-        permissionDenied: isPermissionDenied
-      };
+    this.pendingStart = runPromise;
+    try {
+      return await runPromise;
+    } finally {
+      if (this.pendingStart === runPromise) {
+        this.pendingStart = null;
+      }
     }
   }
 
   /**
    * Capture current frame from live stream or simulated feed as JPEG base64 Data URL
    */
-  captureFrame(): string {
+  captureFrame(mirror: boolean = true): string {
     if (!this.canvasElement) {
       this.canvasElement = document.createElement('canvas');
     }
@@ -159,35 +286,23 @@ export class CameraAdapter {
       throw new Error('Failed to get 2D canvas context');
     }
 
-    // Mirror horizontally to match the live mirror preview
     ctx.save();
-    ctx.translate(width, 0);
-    ctx.scale(-1, 1);
+    if (mirror) {
+      ctx.translate(width, 0);
+      ctx.scale(-1, 1);
+    }
     ctx.drawImage(video, 0, 0, width, height);
     ctx.restore();
 
-    return canvas.toDataURL('image/jpeg', 0.95);
+    return canvas.toDataURL('image/png');
   }
 
   /**
    * Stop active camera stream and release hardware
    */
   stopStream(): void {
-    if (this.stream) {
-      this.stream.getTracks().forEach((track) => track.stop());
-      this.stream = null;
-    }
-
-    if (this.simulatedInterval) {
-      clearInterval(this.simulatedInterval);
-      this.simulatedInterval = null;
-    }
-
-    if (this.videoElement) {
-      this.videoElement.srcObject = null;
-    }
-
-    this.isSimulated = false;
+    this.streamEpoch++;
+    this.releaseActiveMedia();
   }
 
   getIsSimulated(): boolean {

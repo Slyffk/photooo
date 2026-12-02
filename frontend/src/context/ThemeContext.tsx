@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 
-export type AppTheme = 'ischool' | 'paper';
+export type AppTheme = 'christmas' | 'paper' | 'ischool';
 
 interface ThemeContextType {
   theme: AppTheme;
@@ -10,14 +10,14 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
-const STORAGE_KEY = 'ischool_kiosk_theme';
+const STORAGE_KEY = 'ischool_kiosk_theme_v2';
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [theme, setThemeState] = useState<AppTheme>('paper');
+  const [theme, setThemeState] = useState<AppTheme>('christmas');
 
   useEffect(() => {
     const saved = localStorage.getItem(STORAGE_KEY) as AppTheme | null;
-    if (saved === 'ischool' || saved === 'paper') {
+    if (saved === 'christmas' || saved === 'ischool' || saved === 'paper') {
       setThemeState(saved);
     }
   }, []);
@@ -28,7 +28,9 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const toggleTheme = () => {
-    setTheme(theme === 'ischool' ? 'paper' : 'ischool');
+    const order: AppTheme[] = ['christmas', 'paper', 'ischool'];
+    const next = order[(order.indexOf(theme) + 1) % order.length];
+    setTheme(next);
   };
 
   return (

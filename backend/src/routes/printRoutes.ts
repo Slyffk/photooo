@@ -35,9 +35,9 @@ printRouter.post('/submit', async (req, res, next) => {
 
     const db = getDatabase();
     const finalPhoto = db.prepare(`
-      SELECT id, final_jpg_path FROM final_photos 
+      SELECT id, final_png_path, final_jpg_path FROM final_photos 
       WHERE session_id = ? ORDER BY id DESC LIMIT 1
-    `).get(sessionId) as { id: number; final_jpg_path: string } | undefined;
+    `).get(sessionId) as { id: number; final_png_path: string; final_jpg_path: string } | undefined;
 
     if (!finalPhoto) {
       res.status(400).json({ success: false, message: 'No final photo found for this session to print.' });
@@ -47,7 +47,7 @@ printRouter.post('/submit', async (req, res, next) => {
     const result = await printerService.submitPrintJob({
       sessionId,
       finalPhotoId: finalPhoto.id,
-      filePath: finalPhoto.final_jpg_path,
+      filePath: finalPhoto.final_png_path || finalPhoto.final_jpg_path,
       printerName,
       copies: parseInt(String(copies), 10) || 1,
       paperSize,

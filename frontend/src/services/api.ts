@@ -95,7 +95,29 @@ export const api = {
 
   // Templates
   getTemplates: (category?: string, activeOnly = true) =>
-    request<Template[]>(`/templates?activeOnly=${activeOnly}${category ? `&category=${category}` : ''}`),
+    request<Template[]>(
+      `/templates?activeOnly=${activeOnly}${category ? `&category=${encodeURIComponent(category)}` : ''}`
+    ),
+
+  getTemplateFolders: () => request<string[]>('/templates/folders'),
+
+  createTemplateFolder: (name: string) =>
+    request<{ name: string; folders: string[] }>('/templates/folders', {
+      method: 'POST',
+      body: JSON.stringify({ name })
+    }),
+
+  syncTemplatesFromFolder: (folder?: string) =>
+    request<{ importedCount: number; skippedCount: number }>('/templates/sync', {
+      method: 'POST',
+      body: JSON.stringify({ folder })
+    }),
+
+  setFolderActive: (folder: string, isActive: boolean) =>
+    request<{ updated: number }>('/templates/folder-active', {
+      method: 'PUT',
+      body: JSON.stringify({ folder, is_active: isActive ? 1 : 0 })
+    }),
 
   getTemplate: (id: number) => request<Template>(`/templates/${id}`),
 
@@ -113,6 +135,19 @@ export const api = {
 
   deleteTemplate: (id: number) =>
     request<{ message: string }>(`/templates/${id}`, { method: 'DELETE' }),
+
+  uploadTemplate: async (formData: FormData): Promise<{ template: Template; detectedSlotsCount: number }> => {
+    const res = await fetch(`${API_BASE}/templates/upload`, {
+      method: 'POST',
+      headers: getAuthHeader(),
+      body: formData
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.message || 'Template upload failed');
+    }
+    return json.data;
+  },
 
   // Packages
   getPackages: (activeOnly = true) =>

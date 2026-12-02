@@ -72,15 +72,11 @@ downloadRouter.get('/:token/file/:type', (req, res, next) => {
     }
 
     const tLower = type.toLowerCase();
-    let filePath = result.finalPhoto.jpgPath;
-    let contentType = 'image/jpeg';
-    let extension = 'jpg';
+    let filePath = result.finalPhoto.pngPath || result.finalPhoto.jpgPath;
+    let contentType = 'image/png';
+    let extension = 'png';
 
-    if (tLower === 'png') {
-      filePath = result.finalPhoto.pngPath;
-      contentType = 'image/png';
-      extension = 'png';
-    } else if (tLower === 'gif') {
+    if (tLower === 'gif') {
       if (!result.finalPhoto.gifPath || !fs.existsSync(result.finalPhoto.gifPath)) {
         res.status(404).send('GIF animation not available for this session');
         return;
@@ -139,7 +135,6 @@ downloadRouter.get('/:token', (req, res) => {
     return;
   }
 
-  const jpgDownloadUrl = `/api/download/${encodeURIComponent(token)}/file/jpg`;
   const pngDownloadUrl = `/api/download/${encodeURIComponent(token)}/file/png`;
   const gifDownloadUrl = `/api/download/${encodeURIComponent(token)}/file/gif`;
   const hasGif = !!(result.finalPhoto.gifPath && fs.existsSync(result.finalPhoto.gifPath));
@@ -159,11 +154,11 @@ downloadRouter.get('/:token', (req, res) => {
         body {
           margin: 0;
           padding: 24px 16px;
-          background-color: #FFFFFF;
+          background-color: #F4F8FC;
           background-image:
-            linear-gradient(to right, rgba(148, 163, 184, 0.16) 1px, transparent 1px),
-            linear-gradient(to bottom, rgba(148, 163, 184, 0.16) 1px, transparent 1px);
-          background-size: 28px 28px;
+            radial-gradient(circle at 15% 10%, rgba(185, 28, 28, 0.08) 0%, transparent 35%),
+            radial-gradient(circle at 85% 12%, rgba(22, 101, 52, 0.09) 0%, transparent 35%),
+            linear-gradient(180deg, #F8FBFF 0%, #EAF2F9 100%);
           color: #0F172A;
           font-family: 'Plus Jakarta Sans', 'Prompt', -apple-system, sans-serif;
           min-height: 100vh;
@@ -174,38 +169,21 @@ downloadRouter.get('/:token', (req, res) => {
         .container {
           max-width: 440px;
           width: 100%;
-          background: #FFFFFF;
+          background: rgba(255, 255, 255, 0.96);
           border-radius: 24px;
           padding: 24px 20px;
-          box-shadow: 4px 4px 0px #CBD5E1;
-          border: 2px solid #334155;
+          box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+          border: 1.5px solid #CFE0EE;
           text-align: center;
-        }
-        .brand {
-          font-size: 13px;
-          font-weight: 800;
-          color: #EA580C;
-          margin-bottom: 4px;
-        }
-        h1 {
-          font-size: 22px;
-          font-weight: 800;
-          margin: 0 0 6px 0;
-          color: #0F172A;
-        }
-        .subtitle {
-          font-size: 14px;
-          color: #475569;
-          margin-bottom: 16px;
         }
         .tab-bar {
           display: flex;
-          background: #FFF7ED;
+          background: #F0FDF4;
           padding: 4px;
           border-radius: 14px;
           margin-bottom: 16px;
           gap: 4px;
-          border: 1px solid #FED7AA;
+          border: 1px solid #BBF7D0;
         }
         .tab-btn {
           flex: 1;
@@ -215,17 +193,17 @@ downloadRouter.get('/:token', (req, res) => {
           font-family: inherit;
           font-size: 14px;
           font-weight: 700;
-          color: #64748B;
+          color: #475569;
           border-radius: 10px;
           cursor: pointer;
           transition: background 0.15s, color 0.15s;
         }
         .tab-btn.active {
-          background: #EA580C;
+          background: #B91C1C;
           color: #FFFFFF;
         }
         .preview-wrapper {
-          background: #F8FAFC;
+          background: #F8FBFF;
           border-radius: 16px;
           padding: 12px;
           margin-bottom: 20px;
@@ -233,7 +211,7 @@ downloadRouter.get('/:token', (req, res) => {
           justify-content: center;
           align-items: center;
           min-height: 280px;
-          border: 1px solid #E2E8F0;
+          border: 1.5px solid #DCEAF5;
           overflow: hidden;
         }
         .preview-img {
@@ -259,31 +237,25 @@ downloadRouter.get('/:token', (req, res) => {
           font-weight: 700;
           text-decoration: none;
           transition: transform 0.15s ease, background 0.15s ease;
-          border: 2px solid #0F172A;
+          border: 1.5px solid rgba(255, 255, 255, 0.35);
           cursor: pointer;
         }
         .btn-primary {
-          background: #EA580C;
+          background: linear-gradient(135deg, #B91C1C 0%, #991B1B 100%);
           color: #FFFFFF;
+          box-shadow: 0 6px 18px rgba(185, 28, 28, 0.25);
         }
         .btn-primary:active {
-          background: #C2410C;
+          background: #7F1D1D;
           transform: scale(0.98);
         }
         .btn-gif {
-          background: #0F172A;
+          background: linear-gradient(135deg, #166534 0%, #14532D 100%);
           color: #FFFFFF;
+          box-shadow: 0 6px 18px rgba(22, 101, 52, 0.22);
         }
         .btn-gif:active {
-          background: #1E293B;
-          transform: scale(0.98);
-        }
-        .btn-secondary {
-          background: #FFF7ED;
-          color: #0F172A;
-        }
-        .btn-secondary:active {
-          background: #FFEDD5;
+          background: #052E16;
           transform: scale(0.98);
         }
         .footer-note {
@@ -296,9 +268,11 @@ downloadRouter.get('/:token', (req, res) => {
     </head>
     <body>
       <div class="container">
-        <div class="brand">iSchool x MobiLib</div>
-        <h1>ดาวน์โหลดผลงานของคุณ</h1>
-        <div class="subtitle">Download Your Photos & Boomerang GIF</div>
+        <img
+          src="/storage/logos/logo_ischool_x_mobilib.png"
+          alt="iSchool x MobiLib"
+          style="height: 44px; width: auto; display: block; margin: 0 auto 16px;"
+        />
 
         ${hasGif ? `
         <div class="tab-bar">
@@ -308,13 +282,13 @@ downloadRouter.get('/:token', (req, res) => {
         ` : ''}
 
         <div class="preview-wrapper">
-          <img id="main-preview" class="preview-img" src="${jpgDownloadUrl}" alt="iSchool MobiLib Photo">
+          <img id="main-preview" class="preview-img" src="${pngDownloadUrl}" alt="iSchool MobiLib Photo">
         </div>
 
         <div class="actions">
-          <a href="${jpgDownloadUrl}?download=1" download class="btn btn-primary">
+          <a href="${pngDownloadUrl}?download=1" download class="btn btn-primary">
             <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            ดาวน์โหลดรูปภาพ (JPG)
+            ดาวน์โหลดรูปภาพ (PNG ไม่ลดคุณภาพ)
           </a>
 
           ${hasGif ? `
@@ -323,11 +297,6 @@ downloadRouter.get('/:token', (req, res) => {
             ดาวน์โหลดภาพเคลื่อนไหว (Boomerang GIF)
           </a>
           ` : ''}
-
-          <a href="${pngDownloadUrl}?download=1" download class="btn btn-secondary">
-            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            ดาวน์โหลดไฟล์ PNG (Lossless)
-          </a>
         </div>
 
         <div class="footer-note">
@@ -347,7 +316,7 @@ downloadRouter.get('/:token', (req, res) => {
             preview.src = '${gifDownloadUrl}';
           } else {
             btns[0].classList.add('active');
-            preview.src = '${jpgDownloadUrl}';
+            preview.src = '${pngDownloadUrl}';
           }
         }
       </script>

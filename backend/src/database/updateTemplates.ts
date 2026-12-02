@@ -15,7 +15,7 @@ export function populateUserTemplates(): void {
       id, name_en, name_th, category, thumbnail_url, frame_url, overlay_url,
       bg_color, border_color, layout_type, photo_slots_json, canvas_width, canvas_height,
       is_active, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 726, 1024, 1, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
   `);
 
   for (const t of configs) {
@@ -31,6 +31,8 @@ export function populateUserTemplates(): void {
       'transparent',
       t.layout_type,
       JSON.stringify(t.slots),
+      t.canvas_width || 682,
+      t.canvas_height || 1024,
       now,
       now
     );
@@ -38,4 +40,6 @@ export function populateUserTemplates(): void {
   }
 }
 
-populateUserTemplates();
+if (process.argv[1]?.includes('updateTemplates.ts')) {
+  populateUserTemplates();
+}

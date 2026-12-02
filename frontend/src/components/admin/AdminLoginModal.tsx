@@ -32,8 +32,8 @@ export const AdminLoginModal: React.FC = () => {
         </button>
 
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-ischool-600 text-white flex items-center justify-center">
-            <Lock className="w-6 h-6" />
+          <div className="w-12 h-12 rounded-2xl bg-white border border-neutral-200 p-1.5 flex items-center justify-center">
+            <img src="/logos/logo_mobilib.png" alt={t.appName} className="w-full h-full object-contain" />
           </div>
           <div>
             <h3 className="text-xl font-black text-neutral-900">

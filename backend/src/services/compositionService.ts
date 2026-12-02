@@ -115,11 +115,14 @@ async function processSlotImage(
       .tint({ r: 245, g: 220, b: 185 });
   }
 
-  // 4. Resize and center-crop to fit slot without stretching
-  pipeline = pipeline.resize(slot.width, slot.height, {
-    fit: 'cover',
-    position: 'centre'
-  });
+  // 4. Resize and center-crop to fit slot cleanly with lanczos3, then lightly sharpen photo detail
+  pipeline = pipeline
+    .resize(slot.width, slot.height, {
+      fit: 'cover',
+      position: 'centre',
+      kernel: sharp.kernel.lanczos3
+    })
+    .sharpen({ sigma: 0.55 });
 
   // 5. Rounded corners mask if radius > 0
   if (slot.radius && slot.radius > 0) {
@@ -136,7 +139,7 @@ async function processSlotImage(
     ]);
   }
 
-  return await pipeline.png().toBuffer();
+  return await pipeline.png({ compressionLevel: 0 }).toBuffer();
 }
 
 /**
@@ -232,29 +235,61 @@ function escapeXml(unsafe: string): string {
 export async function composePhoto(config: CompositionConfig): Promise<CompositionResult> {
   const {
     sessionId,
-    canvasWidth,
-    canvasHeight,
+    canvasWidth: rawCanvasWidth,
+    canvasHeight: rawCanvasHeight,
     bgColor,
     borderColor,
     borderWidth = 1,
-    slots,
+    slots: rawSlots,
     photos,
     overlayImagePath,
-    brandText = config.overlayImagePath ? '' : 'HARU PHOTO BOOTH',
+    brandText = config.overlayImagePath ? '' : 'iSchool x MobiLib',
     dateText = config.overlayImagePath ? '' : new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-    stickers = [],
-    textOverlays = [],
+    stickers: rawStickers = [],
+    textOverlays: rawTextOverlays = [],
     logoPath,
     dpi = 300
   } = config;
 
+  // Cap longest edge at 2400px (~400 DPI for 4x6") so PNG stays ~4-9 MB instead of 80+ MB
+  const MAX_OUTPUT_EDGE = 2400;
+  const longest = Math.max(rawCanvasWidth, rawCanvasHeight);
+  const scale =
+    longest > MAX_OUTPUT_EDGE
+      ? MAX_OUTPUT_EDGE / longest
+      : longest < 1500
+      ? Math.min(3, MAX_OUTPUT_EDGE / longest)
+      : 1;
+  const canvasWidth = Math.round(rawCanvasWidth * scale);
+  const canvasHeight = Math.round(rawCanvasHeight * scale);
+  const slots = rawSlots.map((s) => ({
+    ...s,
+    x: Math.round(s.x * scale),
+    y: Math.round(s.y * scale),
+    width: Math.round(s.width * scale),
+    height: Math.round(s.height * scale),
+    radius: s.radius ? Math.round(s.radius * scale) : 0
+  }));
+  const scaledBorderWidth = Math.round(borderWidth * scale);
+  const stickers = rawStickers.map((s) => ({
+    ...s,
+    x: Math.round(s.x * scale),
+    y: Math.round(s.y * scale),
+    width: Math.round(s.width * scale),
+    height: Math.round(s.height * scale)
+  }));
+  const textOverlays = rawTextOverlays.map((t) => ({
+    ...t,
+    x: Math.round(t.x * scale),
+    y: Math.round(t.y * scale),
+    fontSize: Math.round(t.fontSize * scale)
+  }));
+
   const sessionDirs = getSessionDir(sessionId);
   const timestamp = Date.now();
-  const jpgFilename = `final_${sessionId}_${timestamp}.jpg`;
   const pngFilename = `final_${sessionId}_${timestamp}.png`;
   const thumbFilename = `thumb_${sessionId}_${timestamp}.jpg`;
 
-  const jpgPath = path.join(sessionDirs.final, jpgFilename);
   const pngPath = path.join(sessionDirs.final, pngFilename);
   const thumbnailPath = path.join(sessionDirs.final, thumbFilename);
 
@@ -271,12 +306,12 @@ export async function composePhoto(config: CompositionConfig): Promise<Compositi
   const compositeOperations: sharp.OverlayOptions[] = [];
 
   // 2. Add border if configured
-  if (borderColor && borderWidth > 0) {
+  if (borderColor && scaledBorderWidth > 0) {
     const borderSvg = Buffer.from(`
       <svg width="${canvasWidth}" height="${canvasHeight}">
-        <rect x="${borderWidth / 2}" y="${borderWidth / 2}" 
-              width="${canvasWidth - borderWidth}" height="${canvasHeight - borderWidth}" 
-              fill="none" stroke="${borderColor}" stroke-width="${borderWidth}"/>
+        <rect x="${scaledBorderWidth / 2}" y="${scaledBorderWidth / 2}" 
+              width="${canvasWidth - scaledBorderWidth}" height="${canvasHeight - scaledBorderWidth}" 
+              fill="none" stroke="${borderColor}" stroke-width="${scaledBorderWidth}"/>
       </svg>
     `);
     compositeOperations.push({ input: borderSvg, top: 0, left: 0 });
@@ -313,13 +348,17 @@ export async function composePhoto(config: CompositionConfig): Promise<Compositi
     });
   }
 
-  // 5. Template overlay graphic if exists
+  // 5. Template overlay graphic if exists (preserve raw PNG without resampling when scale === 1)
   if (overlayImagePath && fs.existsSync(overlayImagePath)) {
-    const overlayBuffer = await sharp(overlayImagePath)
-      .resize(canvasWidth, canvasHeight, { fit: 'fill' })
-      .png()
-      .toBuffer();
-    compositeOperations.push({ input: overlayBuffer, top: 0, left: 0 });
+    const overlayMeta = await sharp(overlayImagePath).metadata();
+    const overlayInput =
+      overlayMeta.width === canvasWidth && overlayMeta.height === canvasHeight
+        ? overlayImagePath
+        : await sharp(overlayImagePath)
+            .resize(canvasWidth, canvasHeight, { fit: 'fill', kernel: sharp.kernel.lanczos3 })
+            .png()
+            .toBuffer();
+    compositeOperations.push({ input: overlayInput, top: 0, left: 0 });
   }
 
   // 6. SVG typography, stickers, and labels
@@ -340,29 +379,24 @@ export async function composePhoto(config: CompositionConfig): Promise<Compositi
   // 7. Render high-resolution composition
   const composedPipeline = baseCanvas.composite(compositeOperations);
 
-  // Save PNG with 300 DPI
+  // Save compressed lossless RGB PNG (drop unused alpha channel, compressionLevel: 6) at 300 DPI
   await composedPipeline
     .clone()
+    .flatten({ background: bgColor || '#FAF9F6' })
+    .removeAlpha()
     .withMetadata({ density: dpi })
-    .png({ quality: 100, compressionLevel: 6 })
+    .png({ compressionLevel: 6 })
     .toFile(pngPath);
 
-  // Save JPG with 300 DPI
-  await composedPipeline
-    .clone()
-    .withMetadata({ density: dpi })
-    .jpeg({ quality: 96, mozjpeg: true })
-    .toFile(jpgPath);
-
-  // Save Fast Preview Thumbnail
+  // Save Fast Preview Thumbnail for Kiosk UI
   const thumbWidth = Math.min(canvasWidth, 480);
-  await sharp(jpgPath)
+  await sharp(pngPath)
     .resize({ width: thumbWidth })
     .jpeg({ quality: 85 })
     .toFile(thumbnailPath);
 
   return {
-    jpgPath,
+    jpgPath: pngPath,
     pngPath,
     thumbnailPath,
     width: canvasWidth,

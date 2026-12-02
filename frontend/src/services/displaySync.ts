@@ -16,6 +16,11 @@ export interface DisplaySyncState {
   finalPhotoGifUrl?: string;
   qrDataUrl?: string;
   isComposing?: boolean;
+  mirror?: boolean;
+  theme?: 'christmas' | 'paper' | 'ischool';
+  cameraDeviceId?: string;
+  requestCameraYield?: boolean;
+  relayFrameDataUrl?: string;
 }
 
 const CHANNEL_NAME = 'ischool_kiosk_sync';

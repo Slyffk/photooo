@@ -18,7 +18,7 @@ export const en = {
 
   // Home Screen
   homeTitle: 'iSchool x MobiLib',
-  homeSubtitle: 'Capture your memorable moments with iSchool KKU & MobiLib',
+  homeSubtitle: 'Capture every memorable moment with iSchool KKU & MobiLib',
   homeTouchInstruction: 'Touch the screen anywhere to start',
   systemStatusCamera: 'Camera',
   systemStatusPrinter: 'Printer',
@@ -42,8 +42,8 @@ export const en = {
   groupBadge: '3 SHOTS • WIDE ANGLE',
 
   // Template Selection
-  templateTitle: 'Choose Your Template',
-  templateSubtitle: 'Select from iSchool branding, minimal, and special occasion frames',
+  templateTitle: 'Choose Template',
+  templateSubtitle: 'Select an event folder and choose your photo frame',
   copiesLabel: 'Print Copies',
   copiesUnit: 'prints',
   proceedToCameraWithCopies: 'Next: Start Camera ({copies} prints)',
@@ -69,6 +69,7 @@ export const en = {
   capturingNow: 'Smile!',
   cameraError: 'Camera feed unavailable. Operating in simulated preview mode.',
   switchCamera: 'Switch Camera',
+  flipCamera: 'Flip',
   cameraSimulatedBadge: 'Simulated Mode',
   cameraConnectRealHint: 'Click to connect real camera',
   cameraAllowPrompt: 'Please click Allow to grant camera access',
@@ -134,7 +135,7 @@ export const en = {
   gifLoopTag: 'GIF LOOP',
   mobileDownloadTitle: 'Instant Mobile Download',
   mobileDownloadSubtitle: 'Scan with Mobile Camera',
-  mobileDownloadFormats: 'Download both high-res JPG and animated GIF',
+  mobileDownloadFormats: 'Download both uncompressed PNG and animated GIF',
   onlineMode4G5G: '4G/5G Online Cloud Ready',
   localLanMode: 'Local Wi-Fi Network',
   refreshQr: 'Refresh QR',
@@ -178,6 +179,7 @@ export const en = {
   tvScanQr: 'Scan QR Code to download Photo & GIF',
 
   // Themes
+  themeChristmas: 'Winter Christmas',
   themeIschool: 'iSchool Orange',
   themePaper: 'Cute Paper',
 
@@ -188,5 +190,41 @@ export const en = {
   adminPasswordLabel: 'Password',
   adminSigningIn: 'Authenticating...',
   adminSignIn: 'Sign In',
-  adminConsoleSubtitle: 'Admin Console'
+  adminConsoleSubtitle: 'Admin Console',
+
+  // Template Admin Management
+  tplManageTitle: 'PNG Template Management',
+  tplManageSubtitle: 'Upload lossless PNG frames with Portrait or Landscape orientation',
+  tplAddUploadBtn: 'Upload PNG Template',
+  tplUploadModalTitle: 'Upload Lossless PNG Template',
+  tplEditModalTitle: 'Edit Template #{id}',
+  tplNameEnLabel: 'Template Name (English)',
+  tplNameThLabel: 'Template Name (Thai)',
+  tplCategoryLabel: 'Event Folder',
+  tplFolderFilterLabel: 'Event Folder',
+  tplRootFolderOption: 'General (Root Folder)',
+  tplNewFolderBtn: 'New Folder',
+  tplNewFolderPlaceholder: 'Folder name e.g. icadl',
+  tplCreateFolderConfirm: 'Create',
+  tplSyncFolderBtn: 'Sync Folder PNGs',
+  tplSyncing: 'Syncing...',
+  tplSyncResult: 'Imported {imported} new PNGs (skipped {skipped} existing)',
+  tplEnableFolderBtn: 'Enable Folder',
+  tplDisableFolderBtn: 'Disable Folder',
+  tplEmptyInFolder: 'No active templates in this folder',
+  tplOrientationLabel: 'Orientation',
+  tplOrientationAuto: 'Auto (Match PNG)',
+  tplOrientationPortrait: 'Portrait',
+  tplOrientationLandscape: 'Landscape',
+  tplPngFileLabel: 'Lossless PNG Frame File (with transparent cutouts)',
+  tplPngRequired: 'Please select a .png file',
+  tplDuplicateStripLabel: 'Double-Strip (Duplicate shots left & right)',
+  tplSaveBtn: 'Save Template',
+  tplUploading: 'Uploading...',
+  tplDeleteConfirm: 'Delete this template and its PNG file?',
+  tplActive: 'Active',
+  tplDisabled: 'Disabled',
+  tplOrientationBadgePortrait: 'Portrait',
+  tplOrientationBadgeLandscape: 'Landscape',
+  tplSlotsCount: '{count} slots'
 };

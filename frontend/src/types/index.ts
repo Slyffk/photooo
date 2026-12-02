@@ -1,6 +1,6 @@
 export type PhotoMode = 'strip' | 'single' | 'collage' | 'group';
 
-export type TemplateCategory = 'all' | 'minimal' | 'cute' | 'pastel' | 'birthday' | 'anniversary' | 'seasonal' | 'custom';
+export type TemplateCategory = string;
 
 export interface PhotoSlot {
   x: number;

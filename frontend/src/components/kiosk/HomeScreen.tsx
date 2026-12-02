@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Camera, Printer, Sparkles, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Camera, Printer, ArrowRight, CheckCircle2, AlertCircle, Snowflake } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
+import { useTheme } from '../../context/ThemeContext';
 import { useKiosk } from '../../context/KioskContext';
 import { TouchButton } from '../common/TouchButton';
 import { api } from '../../services/api';
 
 export const HomeScreen: React.FC = () => {
   const { t } = useLanguage();
+  const { theme } = useTheme();
   const { startNewSession, isLoading } = useKiosk();
   const [cameraReady, setCameraReady] = useState(true);
   const [printerReady, setPrinterReady] = useState(true);
@@ -26,16 +28,19 @@ export const HomeScreen: React.FC = () => {
     <div className="flex-1 flex flex-col items-center justify-between px-8 py-10 max-w-5xl mx-auto w-full select-none">
       {/* Brand Hero */}
       <div className="text-center my-auto flex flex-col items-center animate-pop">
-        <div className="paper-card w-24 h-24 rounded-3xl bg-ischool-600 text-white flex items-center justify-center mb-8 relative">
-          <Sparkles className="w-12 h-12" />
-          <div className="paper-card absolute -bottom-2.5 -right-3 px-3 py-1 rounded-full bg-white text-ischool-700 text-xs font-black border border-neutral-200">
-            {t.heroBadge}
-          </div>
+        <div className="relative paper-card bg-white px-8 py-6 rounded-3xl border border-neutral-200 mb-6 flex items-center justify-center">
+          {theme === 'christmas' && (
+            <>
+              <Snowflake className="w-5 h-5 text-sky-400 absolute top-3 left-3" />
+              <Snowflake className="w-4 h-4 text-rose-400 absolute bottom-3 right-3" />
+            </>
+          )}
+          <img
+            src="/logos/logo_ischool_x_mobilib.png"
+            alt={t.homeTitle}
+            className="h-28 md:h-36 w-auto object-contain"
+          />
         </div>
-
-        <h1 className="paper-highlight text-5xl md:text-6xl font-black text-neutral-900 tracking-tight mb-4 px-2">
-          {t.homeTitle}
-        </h1>
 
         <p className="text-xl md:text-2xl text-neutral-600 font-medium max-w-2xl leading-relaxed mb-10">
           {t.homeSubtitle}

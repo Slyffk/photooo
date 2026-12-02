@@ -1,7 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Sparkles, Camera, QrCode, RefreshCw } from 'lucide-react';
+import { Camera, QrCode } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
-import { CameraAdapter, type VideoDeviceInfo } from '../../services/cameraAdapter';
+import { useTheme } from '../../context/ThemeContext';
+import {
+  CameraAdapter,
+  PREFERRED_CAMERA_STORAGE_KEY
+} from '../../services/cameraAdapter';
 import { displaySync, type DisplaySyncState } from '../../services/displaySync';
 
 interface SlotDef {
@@ -15,57 +19,66 @@ interface SlotDef {
 
 export const CustomerDisplayScreen: React.FC = () => {
   const { t, setLanguage } = useLanguage();
+  const { theme } = useTheme();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const framedVideoRef = useRef<HTMLVideoElement | null>(null);
   const cameraRef = useRef<CameraAdapter | null>(null);
 
-  const [cameras, setCameras] = useState<VideoDeviceInfo[]>([]);
   const [selectedCameraId, setSelectedCameraId] = useState<string>('');
-  const [syncState, setSyncState] = useState<DisplaySyncState>({
+  const [yieldedToController, setYieldedToController] = useState<boolean>(false);
+  const [syncState, setSyncState] = useState<DisplaySyncState>(() => ({
     screen: 'HOME',
     countdown: null,
-    flash: false
-  });
+    flash: false,
+    mirror: localStorage.getItem('ischool_kiosk_mirror') !== 'false'
+  }));
 
-  // Start Live Camera Mirror on mount
+  // Start Live Camera Mirror automatically using saved/physical camera (no manual switch needed)
   useEffect(() => {
-    const adapter = new CameraAdapter();
+    if (yieldedToController) {
+      cameraRef.current?.stopStream();
+      return;
+    }
+
+    let cancelled = false;
+    const adapter = cameraRef.current || new CameraAdapter();
     cameraRef.current = adapter;
 
     const initCamera = async () => {
-      if (!videoRef.current) return;
-      const devices = await adapter.listVideoDevices();
-      setCameras(devices);
-
-      // Prefer physical webcam/camera over closed OBS virtual camera
-      const physicalCam = devices.find((d) => !d.label.toLowerCase().includes('obs'));
-      const preferredId = physicalCam?.deviceId || devices[0]?.deviceId || '';
-      setSelectedCameraId(preferredId);
-
-      await adapter.startStream(videoRef.current, preferredId || undefined, 1280, 720);
+      if (!videoRef.current || cancelled) return;
+      const res = await adapter.startStream(
+        videoRef.current,
+        syncState.cameraDeviceId || undefined,
+        1920,
+        1080
+      );
+      if (!cancelled && res.activeDeviceId) {
+        setSelectedCameraId(res.activeDeviceId);
+      }
     };
 
     initCamera();
 
     return () => {
+      cancelled = true;
       adapter.stopStream();
     };
-  }, []);
-
-  const handleSwitchCamera = async () => {
-    if (!cameraRef.current || !videoRef.current || cameras.length <= 1) return;
-    const currentIdx = cameras.findIndex((c) => c.deviceId === selectedCameraId);
-    const nextIdx = (currentIdx + 1) % cameras.length;
-    const nextCam = cameras[nextIdx];
-    setSelectedCameraId(nextCam.deviceId);
-    await cameraRef.current.startStream(videoRef.current, nextCam.deviceId, 1280, 720);
-  };
+  }, [yieldedToController]);
 
   // Subscribe to Laptop Controller updates
   useEffect(() => {
     const unsubscribe = displaySync.subscribe((incoming) => {
       if (incoming.language) {
         setLanguage(incoming.language);
+      }
+      if (typeof incoming.requestCameraYield === 'boolean') {
+        setYieldedToController(incoming.requestCameraYield);
+      }
+      if (incoming.cameraDeviceId && incoming.cameraDeviceId !== selectedCameraId && !yieldedToController) {
+        setSelectedCameraId(incoming.cameraDeviceId);
+        if (cameraRef.current && videoRef.current) {
+          cameraRef.current.startStream(videoRef.current, incoming.cameraDeviceId, 1920, 1080).catch(console.warn);
+        }
       }
       setSyncState((prev) => ({
         ...prev,
@@ -74,7 +87,7 @@ export const CustomerDisplayScreen: React.FC = () => {
     });
 
     return () => unsubscribe();
-  }, [setLanguage]);
+  }, [setLanguage, selectedCameraId, yieldedToController]);
 
   const parsedSlots = useMemo<SlotDef[]>(() => {
     if (!syncState.templateSlotsJson) return [];
@@ -104,70 +117,127 @@ export const CustomerDisplayScreen: React.FC = () => {
   const padY = activeSlot ? Math.min(pad, activeSlot.y, canvasH - (activeSlot.y + activeSlot.height)) : 0;
   const totalBoxWidth = activeSlot ? activeSlot.width + 2 * padX : 16;
   const totalBoxHeight = activeSlot ? activeSlot.height + 2 * padY : 9;
+  const slotAspectRatio = totalBoxWidth / totalBoxHeight;
+  const videoLeftPct = activeSlot ? (padX / totalBoxWidth) * 100 : 0;
+  const videoTopPct = activeSlot ? (padY / totalBoxHeight) * 100 : 0;
+  const videoWidthPct = activeSlot ? (activeSlot.width / totalBoxWidth) * 100 : 100;
+  const videoHeightPct = activeSlot ? (activeSlot.height / totalBoxHeight) * 100 : 100;
+  const videoRadius = activeSlot?.radius ? Math.min(24, activeSlot.radius * 1.5) : 16;
 
   const isCameraFramed = syncState.screen === 'CAMERA' && activeSlot !== null;
 
   // Bind primary camera stream to framed slot video without re-binding on every render
   useEffect(() => {
-    if (isCameraFramed && framedVideoRef.current && videoRef.current?.srcObject) {
+    if (isCameraFramed && !yieldedToController && framedVideoRef.current && videoRef.current?.srcObject) {
       if (framedVideoRef.current.srcObject !== videoRef.current.srcObject) {
         framedVideoRef.current.srcObject = videoRef.current.srcObject;
       }
     }
-  }, [isCameraFramed, selectedCameraId]);
+  }, [isCameraFramed, selectedCameraId, yieldedToController]);
+
+  const activeTheme = syncState.theme || theme;
 
   return (
-    <div className="relative w-screen h-screen bg-neutral-950 overflow-hidden select-none flex items-center justify-center">
-      {/* 1. Full-Screen Live Camera Mirror (hidden when framed slot view is active) */}
-      <video
-        ref={videoRef}
-        autoPlay
-        playsInline
-        muted
-        className={
-          isCameraFramed
-            ? 'hidden'
-            : 'w-full h-full object-cover scale-x-[-1]'
-        }
-      />
+    <div data-theme={activeTheme} className="relative w-screen h-screen bg-neutral-950 overflow-hidden select-none flex items-center justify-center">
+      {/* 1. Full-Screen Live Camera Mirror when not in CAMERA slot-framing mode */}
+      {!yieldedToController ? (
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted
+          className={
+            isCameraFramed
+              ? 'hidden'
+              : `w-full h-full object-cover ${syncState.mirror !== false ? 'scale-x-[-1]' : ''}`
+          }
+        />
+      ) : (
+        !isCameraFramed && syncState.relayFrameDataUrl && (
+          <img
+            src={syncState.relayFrameDataUrl}
+            alt=""
+            className="w-full h-full object-cover"
+          />
+        )
+      )}
 
-      {/* 1.5 Framed Live Slot View on TV during CAMERA (Full-Screen, no black bars) */}
+      {/* 1.5 Framed Live Slot View on TV during CAMERA — exact 1:1 aspect ratio with Control Viewfinder */}
       {isCameraFramed && activeSlot && (
-        <div className="relative w-screen h-screen overflow-hidden bg-neutral-900">
-          {/* Live Video inside the active slot */}
+        <div className="relative w-screen h-screen bg-black flex items-center justify-center p-2 overflow-hidden">
           <div
-            className="absolute overflow-hidden"
+            className="relative rounded-3xl overflow-hidden shadow-2xl border-4 border-white bg-black flex items-center justify-center"
             style={{
-              left: `${(padX / totalBoxWidth) * 100}%`,
-              top: `${(padY / totalBoxHeight) * 100}%`,
-              width: `${(activeSlot.width / totalBoxWidth) * 100}%`,
-              height: `${(activeSlot.height / totalBoxHeight) * 100}%`,
-              borderRadius: activeSlot.radius ? `${activeSlot.radius * 0.5}px` : 0
+              aspectRatio: `${slotAspectRatio}`,
+              height: '100%',
+              maxHeight: '100%',
+              maxWidth: '100%'
             }}
           >
-            <video
-              ref={framedVideoRef}
-              autoPlay
-              playsInline
-              muted
-              className="w-full h-full object-cover scale-x-[-1]"
-            />
-          </div>
-
-          {/* Template Frame Overlay zoomed to active slot */}
-          {(syncState.templateOverlayUrl || syncState.templateThumbnailUrl) && (
-            <img
-              src={syncState.templateOverlayUrl || syncState.templateThumbnailUrl}
-              alt=""
-              className="absolute pointer-events-none z-10 max-w-none"
+            {/* Live Video inside the exact active slot cutout */}
+            <div
+              className="absolute overflow-hidden"
               style={{
-                left: `${-((activeSlot.x - padX) / totalBoxWidth) * 100}%`,
-                top: `${-((activeSlot.y - padY) / totalBoxHeight) * 100}%`,
-                width: `${(canvasW / totalBoxWidth) * 100}%`,
-                height: `${(canvasH / totalBoxHeight) * 100}%`
+                left: `${videoLeftPct}%`,
+                top: `${videoTopPct}%`,
+                width: `${videoWidthPct}%`,
+                height: `${videoHeightPct}%`,
+                borderRadius: `${videoRadius}px`
               }}
-            />
-          )}
+            >
+              {!yieldedToController ? (
+                <video
+                  ref={framedVideoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className={`w-full h-full object-cover ${syncState.mirror !== false ? 'scale-x-[-1]' : ''}`}
+                />
+              ) : (
+                syncState.relayFrameDataUrl && (
+                  <img
+                    src={syncState.relayFrameDataUrl}
+                    alt=""
+                    className="w-full h-full object-cover"
+                  />
+                )
+              )}
+            </div>
+
+            {/* Live Transparent Template Frame Overlay using exact same SVG viewBox */}
+            {(syncState.templateOverlayUrl || syncState.templateThumbnailUrl) && (
+              <div className="absolute inset-0 pointer-events-none z-10">
+                <svg
+                  viewBox={`${activeSlot.x - padX} ${activeSlot.y - padY} ${totalBoxWidth} ${totalBoxHeight}`}
+                  className="w-full h-full"
+                  preserveAspectRatio="none"
+                >
+                  <image
+                    href={syncState.templateOverlayUrl || syncState.templateThumbnailUrl}
+                    width={canvasW}
+                    height={canvasH}
+                  />
+                </svg>
+              </div>
+            )}
+
+            {/* Exact Framing Corner Guidelines */}
+            <div
+              className="absolute pointer-events-none border border-white/30 z-20"
+              style={{
+                left: `${videoLeftPct}%`,
+                top: `${videoTopPct}%`,
+                width: `${videoWidthPct}%`,
+                height: `${videoHeightPct}%`,
+                borderRadius: `${videoRadius}px`
+              }}
+            >
+              <div className="absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 border-white/80" />
+              <div className="absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2 border-white/80" />
+              <div className="absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2 border-white/80" />
+              <div className="absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-white/80" />
+            </div>
+          </div>
         </div>
       )}
 
@@ -176,15 +246,14 @@ export const CustomerDisplayScreen: React.FC = () => {
         <div className="absolute inset-0 bg-white z-50 animate-flash pointer-events-none" />
       )}
 
-      {/* 3. Ultra-Minimal Top Bar (Non-blocking) */}
+      {/* 3. Ultra-Minimal Top Bar (Brand Logo & Shot Counter only) */}
       <div className="absolute top-3 inset-x-4 flex items-center justify-between z-20 pointer-events-none">
-        <div className="flex items-center gap-2 bg-black/55 px-3 py-1.5 rounded-full border border-white/15">
-          <div className="w-6 h-6 rounded-full bg-ischool-600 text-white flex items-center justify-center">
-            <Sparkles className="w-3.5 h-3.5" />
-          </div>
-          <span className="text-xs font-black text-white tracking-wide">
-            {t.appName}
-          </span>
+        <div className="bg-white/95 px-3.5 py-1.5 rounded-2xl shadow-md border border-neutral-200/80 flex items-center">
+          <img
+            src="/logos/logo_ischool_x_mobilib.png"
+            alt={t.appName}
+            className="h-7 w-auto object-contain"
+          />
         </div>
 
         <div className="flex items-center gap-2 pointer-events-auto">
@@ -196,23 +265,6 @@ export const CustomerDisplayScreen: React.FC = () => {
               </span>
             </div>
           )}
-
-          {cameras.length > 1 && (
-            <button
-              onClick={handleSwitchCamera}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/55 hover:bg-black/75 border border-white/15 text-white text-xs font-bold transition-colors cursor-pointer active:scale-95"
-              title={t.switchCamera}
-              aria-label={t.switchCamera}
-            >
-              <RefreshCw className="w-3 h-3" />
-              <span>{t.switchCamera}</span>
-            </button>
-          )}
-
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/55 border border-white/15 text-white text-xs font-black">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span>{t.tvLiveMirror}</span>
-          </div>
         </div>
       </div>
 
@@ -300,7 +352,13 @@ export const CustomerDisplayScreen: React.FC = () => {
         syncState.countdown !== undefined &&
         syncState.countdown > 0 && (
           <div className="absolute inset-0 flex flex-col items-center justify-center z-30 pointer-events-none">
-            <div className="text-[13rem] leading-none font-black text-white drop-shadow-[0_12px_40px_rgba(249,115,22,0.95)] animate-pop">
+            <div
+              className={`text-[13rem] leading-none font-black text-white animate-pop ${
+                activeTheme === 'christmas'
+                  ? 'drop-shadow-[0_12px_40px_rgba(185,28,28,0.95)]'
+                  : 'drop-shadow-[0_12px_40px_rgba(249,115,22,0.95)]'
+              }`}
+            >
               {syncState.countdown}
             </div>
             <p className="text-2xl font-extrabold text-amber-200 bg-black/45 backdrop-blur-md px-6 py-2 rounded-full border border-white/15 mt-3">
@@ -309,32 +367,50 @@ export const CustomerDisplayScreen: React.FC = () => {
           </div>
         )}
 
-      {/* 7. Result & QR Code Overlay (Final Preview / Print & Download) */}
+      {/* 7. Result, Boomerang GIF & QR Code Overlay */}
       {showResultOverlay && (
-        <div className="absolute inset-0 z-30 bg-black/75 backdrop-blur-md flex items-center justify-center p-10 animate-pop">
-          <div className="max-w-5xl w-full flex flex-col md:flex-row items-center justify-center gap-10">
+        <div className="absolute inset-0 z-30 bg-black/80 flex items-center justify-center p-8 animate-pop">
+          <div className="max-w-7xl w-full flex flex-col lg:flex-row items-center justify-center gap-8">
             {syncState.finalPhotoJpgUrl && (
-              <div className="bg-white p-3 rounded-3xl shadow-2xl max-h-[75vh] flex items-center justify-center">
+              <div className="bg-white p-3 rounded-3xl max-h-[75vh] flex items-center justify-center border-2 border-neutral-200">
                 <img
                   src={syncState.finalPhotoJpgUrl}
                   alt={t.previewTitle}
-                  className="max-h-[70vh] object-contain rounded-2xl"
+                  className="max-h-[70vh] max-w-[38vw] object-contain rounded-2xl"
                 />
               </div>
             )}
 
-            {syncState.qrDataUrl && (
-              <div className="bg-white p-8 rounded-3xl shadow-2xl text-center flex flex-col items-center max-w-sm border-4 border-ischool-500">
-                <div className="p-3 rounded-2xl bg-ischool-50 text-ischool-600 mb-3">
-                  <QrCode className="w-8 h-8" />
+            {syncState.finalPhotoGifUrl && (
+              <div className="relative bg-white p-3 rounded-3xl max-h-[75vh] flex flex-col items-center justify-center border-2 border-ischool-500">
+                <div className="relative rounded-2xl overflow-hidden bg-black flex items-center justify-center">
+                  <img
+                    src={syncState.finalPhotoGifUrl}
+                    alt={t.gifCardTitle}
+                    className="max-h-[58vh] max-w-[30vw] object-contain"
+                  />
+                  <span className="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-ischool-600 text-white text-xs font-black">
+                    {t.gifLoopTag}
+                  </span>
                 </div>
-                <h3 className="text-2xl font-black text-neutral-900 mb-4">
+                <span className="text-sm font-black text-neutral-900 mt-2">
+                  {t.gifCardTitle}
+                </span>
+              </div>
+            )}
+
+            {syncState.qrDataUrl && (
+              <div className="bg-white p-6 rounded-3xl text-center flex flex-col items-center max-w-xs border-4 border-ischool-600">
+                <div className="p-2.5 rounded-2xl bg-ischool-50 text-ischool-600 mb-2">
+                  <QrCode className="w-7 h-7" />
+                </div>
+                <h3 className="text-xl font-black text-neutral-900 mb-3">
                   {t.tvScanQr}
                 </h3>
                 <img
                   src={syncState.qrDataUrl}
                   alt={t.mobileDownloadTitle}
-                  className="w-60 h-60 object-contain rounded-2xl border border-neutral-200 p-2"
+                  className="w-52 h-52 object-contain rounded-2xl border border-neutral-200 p-2"
                 />
               </div>
             )}
@@ -342,16 +418,6 @@ export const CustomerDisplayScreen: React.FC = () => {
         </div>
       )}
 
-      {/* 8. Compact Bottom Pill (Minimal, Non-blocking) */}
-      {!showResultOverlay && syncState.screen === 'HOME' && (
-        <div className="absolute bottom-3 inset-x-4 flex items-center justify-center z-20 pointer-events-none">
-          <div className="bg-black/45 backdrop-blur-md px-5 py-2 rounded-full border border-white/10 text-center">
-            <span className="text-sm font-bold text-white">
-              {t.tvWelcomeTitle}
-            </span>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

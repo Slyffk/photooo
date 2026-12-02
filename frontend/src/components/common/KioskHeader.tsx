@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, Shield, RotateCcw, Tv, Palette } from 'lucide-react';
+import { Shield, RotateCcw, Tv, Palette, Snowflake } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useKiosk } from '../../context/KioskContext';
@@ -16,14 +16,15 @@ export const KioskHeader: React.FC = () => {
     <header className="w-full px-8 py-5 flex items-center justify-between select-none z-20">
       {/* Brand logo & tagline */}
       <div className="flex items-center gap-3">
-        <div className="paper-card w-12 h-12 rounded-2xl bg-ischool-600 text-white flex items-center justify-center">
-          <Sparkles className="w-6 h-6" />
+        <div className="paper-card px-3 py-1.5 rounded-2xl bg-white border border-neutral-200 flex items-center justify-center">
+          <img
+            src="/logos/logo_ischool_x_mobilib.png"
+            alt={t.appName}
+            className="h-9 w-auto object-contain"
+          />
         </div>
-        <div>
-          <h1 className="text-xl font-extrabold tracking-tight text-neutral-900 leading-none">
-            {t.appName}
-          </h1>
-          <p className="text-xs font-semibold text-ischool-600 mt-1">
+        <div className="hidden sm:block">
+          <p className="text-xs font-semibold text-neutral-600">
             {t.headerTagline}
           </p>
         </div>
@@ -57,12 +58,16 @@ export const KioskHeader: React.FC = () => {
         <button
           onClick={toggleTheme}
           className="paper-card flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-200 text-xs font-bold transition-colors cursor-pointer active:scale-95"
-          title={theme === 'paper' ? t.themePaper : t.themeIschool}
-          aria-label={theme === 'paper' ? t.themePaper : t.themeIschool}
+          title={theme === 'christmas' ? t.themeChristmas : theme === 'paper' ? t.themePaper : t.themeIschool}
+          aria-label={theme === 'christmas' ? t.themeChristmas : theme === 'paper' ? t.themePaper : t.themeIschool}
         >
-          <Palette className="w-4 h-4 text-ischool-600" />
+          {theme === 'christmas' ? (
+            <Snowflake className="w-4 h-4 text-sky-600" />
+          ) : (
+            <Palette className="w-4 h-4 text-ischool-600" />
+          )}
           <span className="hidden lg:inline">
-            {theme === 'paper' ? t.themePaper : t.themeIschool}
+            {theme === 'christmas' ? t.themeChristmas : theme === 'paper' ? t.themePaper : t.themeIschool}
           </span>
         </button>
 

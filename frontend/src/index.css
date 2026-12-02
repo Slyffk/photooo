@@ -45,3 +45,98 @@
   background-size: 100% 45%;
   background-position: 0 85%;
 }
+
+/* Cozy Nordic Winter Christmas Theme */
+.theme-christmas-bg {
+  background-color: #F4F8FC;
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(185, 28, 28, 0.08) 0%, transparent 32%),
+    radial-gradient(circle at 88% 12%, rgba(22, 101, 52, 0.09) 0%, transparent 34%),
+    radial-gradient(circle at 50% 100%, rgba(186, 230, 253, 0.45) 0%, transparent 45%),
+    linear-gradient(180deg, #F8FBFF 0%, #EEF5FC 55%, #E4EFF9 100%);
+}
+
+[data-theme="christmas"] .paper-card {
+  background-color: rgba(255, 255, 255, 0.94);
+  border-width: 1.5px !important;
+  border-color: #CFE0EE !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+}
+
+[data-theme="christmas"] .paper-btn-primary {
+  background: linear-gradient(135deg, #B91C1C 0%, #991B1B 100%) !important;
+  color: #FFFFFF !important;
+  border: 1.5px solid #FCA5A5 !important;
+  box-shadow: 0 8px 22px rgba(185, 28, 28, 0.28) !important;
+}
+
+[data-theme="christmas"] .paper-btn-primary:hover {
+  background: linear-gradient(135deg, #991B1B 0%, #7F1D1D 100%) !important;
+}
+
+[data-theme="christmas"] .bg-ischool-600 {
+  background-color: #B91C1C !important;
+}
+
+[data-theme="christmas"] .hover\:bg-ischool-700:hover {
+  background-color: #991B1B !important;
+}
+
+[data-theme="christmas"] .bg-ischool-50 {
+  background-color: #F0FDF4 !important;
+}
+
+[data-theme="christmas"] .hover\:bg-ischool-100:hover {
+  background-color: #DCFCE7 !important;
+}
+
+[data-theme="christmas"] .text-ischool-600,
+[data-theme="christmas"] .text-ischool-700 {
+  color: #B91C1C !important;
+}
+
+[data-theme="christmas"] .border-ischool-200 {
+  border-color: #BBF7D0 !important;
+}
+
+[data-theme="christmas"] .border-ischool-500,
+[data-theme="christmas"] .border-ischool-600 {
+  border-color: #166534 !important;
+}
+
+[data-theme="christmas"] .ring-ischool-500\/20 {
+  --tw-ring-color: rgba(22, 101, 52, 0.22) !important;
+}
+
+[data-theme="christmas"] .border-t-ischool-600,
+[data-theme="christmas"] .border-t-ischool-500 {
+  border-top-color: #B91C1C !important;
+}
+
+@keyframes winterSnowfall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.75;
+  }
+  90% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(24px, 105vh, 0) rotate(220deg);
+    opacity: 0;
+  }
+}
+
+.winter-flake {
+  position: absolute;
+  top: -8vh;
+  color: #FFFFFF;
+  text-shadow: 0 2px 8px rgba(14, 116, 144, 0.25);
+  animation-name: winterSnowfall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}

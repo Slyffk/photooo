@@ -8,8 +8,7 @@ import {
   Settings,
   BarChart2,
   LogOut,
-  ArrowLeft,
-  Sparkles
+  ArrowLeft
 } from 'lucide-react';
 import { useAdmin, type AdminTab } from '../../context/AdminContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -52,8 +51,8 @@ export const AdminLayout: React.FC = () => {
         <div>
           {/* Logo & App */}
           <div className="flex items-center gap-3 mb-8">
-            <div className="w-10 h-10 rounded-2xl bg-ischool-600 text-white flex items-center justify-center">
-              <Sparkles className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-2xl bg-white border border-neutral-200 p-1 flex items-center justify-center">
+              <img src="/logos/logo_mobilib.png" alt={t.appName} className="w-full h-full object-contain" />
             </div>
             <div>
               <h2 className="text-base font-black text-neutral-900 leading-none">

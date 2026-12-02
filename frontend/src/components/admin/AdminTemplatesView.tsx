@@ -1,19 +1,42 @@
-import React, { useState, useEffect } from 'react';
-import { Plus, Edit2, Trash2, CheckCircle2, XCircle, LayoutTemplate } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Plus, Edit2, Trash2, CheckCircle2, XCircle, Upload, FolderPlus, RefreshCw, Folder } from 'lucide-react';
 import { api } from '../../services/api';
+import { useLanguage } from '../../context/LanguageContext';
 import type { Template } from '../../types';
 import { TouchButton } from '../common/TouchButton';
 
+type UploadOrientation = 'auto' | 'portrait' | 'landscape';
+
 export const AdminTemplatesView: React.FC = () => {
+  const { t, language } = useLanguage();
   const [templates, setTemplates] = useState<Template[]>([]);
+  const [folders, setFolders] = useState<string[]>([]);
+  const [filterFolder, setFilterFolder] = useState<string>('all');
+  const [showNewFolder, setShowNewFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [syncing, setSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<Partial<Template> | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
+  // PNG Upload State
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string>('');
+  const [orientation, setOrientation] = useState<UploadOrientation>('auto');
+  const [duplicateStrip, setDuplicateStrip] = useState<boolean>(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
   const fetchTemplates = () => {
     setLoading(true);
-    api.getTemplates(undefined, false)
-      .then(setTemplates)
+    Promise.all([
+      api.getTemplates(undefined, false),
+      api.getTemplateFolders().catch(() => [] as string[])
+    ])
+      .then(([tpls, dirs]) => {
+        setTemplates(tpls);
+        setFolders(dirs);
+      })
       .catch(console.warn)
       .finally(() => setLoading(false));
   };
@@ -21,6 +44,93 @@ export const AdminTemplatesView: React.FC = () => {
   useEffect(() => {
     fetchTemplates();
   }, []);
+
+  const folderOptions = useMemo(() => {
+    const set = new Set<string>(folders);
+    for (const tpl of templates) {
+      if (tpl.category) set.add(tpl.category);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [folders, templates]);
+
+  const displayedTemplates = useMemo(() => {
+    if (filterFolder === 'all') return templates;
+    return templates.filter((tpl) => tpl.category === filterFolder);
+  }, [templates, filterFolder]);
+
+  const handleCreateFolder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newFolderName.trim();
+    if (!trimmed) return;
+    try {
+      const res = await api.createTemplateFolder(trimmed);
+      setFolders(res.folders);
+      setFilterFolder(res.name);
+      setNewFolderName('');
+      setShowNewFolder(false);
+    } catch (err: any) {
+      alert(err?.message || 'Failed to create folder');
+    }
+  };
+
+  const handleSyncFolders = async () => {
+    setSyncing(true);
+    setSyncMessage(null);
+    try {
+      const target = filterFolder !== 'all' && filterFolder !== 'custom' ? filterFolder : undefined;
+      const res = await api.syncTemplatesFromFolder(target);
+      setSyncMessage(
+        t.tplSyncResult
+          .replace('{imported}', String(res.importedCount))
+          .replace('{skipped}', String(res.skippedCount))
+      );
+      fetchTemplates();
+    } catch (err: any) {
+      alert(err?.message || 'Sync failed');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleToggleFolderActive = async (active: boolean) => {
+    if (filterFolder === 'all') return;
+    try {
+      await api.setFolderActive(filterFolder, active);
+      fetchTemplates();
+    } catch (err: any) {
+      alert(err?.message || 'Update folder failed');
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  const closeModal = () => {
+    setEditingTemplate(null);
+    setIsCreating(false);
+    setSelectedFile(null);
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl('');
+    setOrientation('auto');
+    setDuplicateStrip(false);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setSelectedFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
+
+    // Pre-fill name from filename if still default
+    const baseName = file.name.replace(/\.png$/i, '');
+    setEditingTemplate((prev) =>
+      prev && !prev.name_en ? { ...prev, name_en: baseName, name_th: baseName } : prev
+    );
+  };
 
   const handleToggleActive = async (tpl: Template) => {
     try {
@@ -32,7 +142,7 @@ export const AdminTemplatesView: React.FC = () => {
   };
 
   const handleDelete = async (id: number) => {
-    if (!window.confirm('Delete this template?')) return;
+    if (!window.confirm(t.tplDeleteConfirm)) return;
     try {
       await api.deleteTemplate(id);
       fetchTemplates();
@@ -45,174 +155,300 @@ export const AdminTemplatesView: React.FC = () => {
     e.preventDefault();
     if (!editingTemplate) return;
 
+    setIsSubmitting(true);
     try {
       if (isCreating) {
-        await api.createTemplate({
-          ...editingTemplate,
-          photo_slots_json: editingTemplate.photo_slots_json || JSON.stringify([
-            { x: 40, y: 50, width: 520, height: 380, radius: 12 },
-            { x: 40, y: 460, width: 520, height: 380, radius: 12 },
-            { x: 40, y: 870, width: 520, height: 380, radius: 12 },
-            { x: 40, y: 1280, width: 520, height: 380, radius: 12 }
-          ]),
-          thumbnail_url: editingTemplate.thumbnail_url || '/storage/templates/thumb_minimal.svg'
-        });
+        if (!selectedFile) {
+          alert(t.tplPngRequired);
+          setIsSubmitting(false);
+          return;
+        }
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+        formData.append('name_en', editingTemplate.name_en || selectedFile.name.replace(/\.png$/i, ''));
+        formData.append('name_th', editingTemplate.name_th || editingTemplate.name_en || '');
+        formData.append('category', editingTemplate.category || 'custom');
+        formData.append('orientation', orientation);
+        formData.append('duplicate_strip', String(duplicateStrip));
+
+        await api.uploadTemplate(formData);
       } else if (editingTemplate.id) {
-        await api.updateTemplate(editingTemplate.id, editingTemplate);
+        await api.updateTemplate(editingTemplate.id, {
+          name_en: editingTemplate.name_en,
+          name_th: editingTemplate.name_th,
+          category: editingTemplate.category
+        });
       }
-      setEditingTemplate(null);
-      setIsCreating(false);
+      closeModal();
       fetchTemplates();
     } catch (err: any) {
       alert(err?.message || 'Save failed');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const parseSlotCount = (jsonStr: string) => {
+    try {
+      const arr = JSON.parse(jsonStr);
+      return Array.isArray(arr) ? arr.length : 0;
+    } catch {
+      return 0;
     }
   };
 
   return (
-    <div className="flex flex-col gap-6 p-6">
-      <div className="flex items-center justify-between">
+    <div className="flex flex-col gap-5 p-6 overflow-y-auto h-full">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-black text-korean-charcoal tracking-tight">
-            Template Management
+          <h2 className="text-2xl font-black text-neutral-900 tracking-tight">
+            {t.tplManageTitle}
           </h2>
-          <p className="text-xs text-neutral-400 font-bold uppercase tracking-wider mt-0.5">
-            Configure frames, themes, categories and layouts
+          <p className="text-xs text-neutral-500 font-semibold mt-1">
+            {t.tplManageSubtitle}
           </p>
         </div>
 
-        <TouchButton
-          variant="primary"
-          size="sm"
-          onClick={() => {
-            setIsCreating(true);
-            setEditingTemplate({
-              name_en: 'New Studio Template',
-              name_th: 'เทมเพลตใหม่',
-              category: 'minimal',
-              layout_type: 'strip_4_vertical',
-              bg_color: '#FAF9F6',
-              border_color: '#E8E3D9',
-              is_active: 1
-            });
-          }}
-          icon={<Plus className="w-4 h-4" />}
-        >
-          Add Template
-        </TouchButton>
+        <div className="flex flex-wrap items-center gap-2">
+          <TouchButton
+            variant="secondary"
+            size="sm"
+            onClick={() => setShowNewFolder((v) => !v)}
+            icon={<FolderPlus className="w-4 h-4" />}
+          >
+            {t.tplNewFolderBtn}
+          </TouchButton>
+
+          <TouchButton
+            variant="secondary"
+            size="sm"
+            onClick={handleSyncFolders}
+            disabled={syncing}
+            icon={<RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />}
+          >
+            {syncing ? t.tplSyncing : t.tplSyncFolderBtn}
+          </TouchButton>
+
+          <TouchButton
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              setIsCreating(true);
+              setEditingTemplate({
+                name_en: '',
+                name_th: '',
+                category: filterFolder !== 'all' ? filterFolder : (folders[0] || 'custom'),
+                is_active: 1
+              });
+            }}
+            icon={<Plus className="w-4 h-4" />}
+          >
+            {t.tplAddUploadBtn}
+          </TouchButton>
+        </div>
       </div>
 
-      {/* Edit / Create Form Modal */}
+      {/* Folder Filter Bar & Optional New Folder Input */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-neutral-200">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-neutral-700">
+            <Folder className="w-4 h-4 text-ischool-600" />
+            <span>{t.tplFolderFilterLabel}:</span>
+          </div>
+          <select
+            value={filterFolder}
+            onChange={(e) => setFilterFolder(e.target.value)}
+            className="px-3.5 py-2 rounded-xl border border-neutral-300 text-xs font-bold bg-white text-neutral-800 focus:outline-none focus:border-ischool-600 cursor-pointer"
+          >
+            <option value="all">{t.catAll}</option>
+            {folderOptions.map((folder) => (
+              <option key={folder} value={folder}>
+                {folder === 'custom' ? t.tplRootFolderOption : folder}
+              </option>
+            ))}
+          </select>
+
+          {filterFolder !== 'all' && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleToggleFolderActive(true)}
+                className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold cursor-pointer"
+              >
+                {t.tplEnableFolderBtn}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleToggleFolderActive(false)}
+                className="px-3 py-1.5 rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-700 text-xs font-bold cursor-pointer"
+              >
+                {t.tplDisableFolderBtn}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {syncMessage && (
+          <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
+            {syncMessage}
+          </span>
+        )}
+      </div>
+
+      {showNewFolder && (
+        <form
+          onSubmit={handleCreateFolder}
+          className="flex flex-wrap items-center gap-2 bg-ischool-50 p-3 rounded-2xl border border-ischool-200 animate-pop"
+        >
+          <input
+            type="text"
+            required
+            value={newFolderName}
+            onChange={(e) => setNewFolderName(e.target.value)}
+            placeholder={t.tplNewFolderPlaceholder}
+            className="flex-1 min-w-[200px] px-3.5 py-2 rounded-xl border border-neutral-300 text-xs font-bold bg-white focus:outline-none focus:border-ischool-600"
+          />
+          <TouchButton type="submit" variant="primary" size="sm">
+            {t.tplCreateFolderConfirm}
+          </TouchButton>
+          <button
+            type="button"
+            onClick={() => { setShowNewFolder(false); setNewFolderName(''); }}
+            className="px-3 py-2 rounded-xl text-xs font-bold text-neutral-600 hover:bg-white cursor-pointer"
+          >
+            {t.cancel}
+          </button>
+        </form>
+      )}
+
+      {/* Upload / Edit Modal */}
       {editingTemplate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-3xl p-6 max-w-lg w-full shadow-2xl border border-cream-200 animate-pop">
-            <h3 className="text-lg font-black text-korean-charcoal mb-4">
-              {isCreating ? 'Create New Template' : `Edit Template #${editingTemplate.id}`}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="paper-card bg-white rounded-3xl p-6 max-w-lg w-full border-2 border-neutral-200 animate-pop max-h-[90vh] overflow-y-auto">
+            <h3 className="text-lg font-black text-neutral-900 mb-4">
+              {isCreating
+                ? t.tplUploadModalTitle
+                : t.tplEditModalTitle.replace('{id}', String(editingTemplate.id))}
             </h3>
 
-            <form onSubmit={handleSave} className="flex flex-col gap-3.5 text-xs font-bold text-neutral-700">
-              <div>
-                <label className="block uppercase text-[10px] text-neutral-400 mb-1">Name (English)</label>
-                <input
-                  type="text"
-                  required
-                  value={editingTemplate.name_en || ''}
-                  onChange={(e) => setEditingTemplate({ ...editingTemplate, name_en: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-cream-300 font-semibold focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block uppercase text-[10px] text-neutral-400 mb-1">Name (Thai)</label>
-                <input
-                  type="text"
-                  required
-                  value={editingTemplate.name_th || ''}
-                  onChange={(e) => setEditingTemplate({ ...editingTemplate, name_th: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-cream-300 font-semibold focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+            <form onSubmit={handleSave} className="flex flex-col gap-4 text-xs font-bold text-neutral-700">
+              {isCreating && (
                 <div>
-                  <label className="block uppercase text-[10px] text-neutral-400 mb-1">Category</label>
+                  <label className="block text-xs text-neutral-600 mb-1.5">
+                    {t.tplPngFileLabel}
+                  </label>
+                  <label className="flex flex-col items-center justify-center gap-2 p-4 rounded-2xl border-2 border-dashed border-neutral-300 hover:border-ischool-500 bg-neutral-50 cursor-pointer transition-colors">
+                    {previewUrl ? (
+                      <img
+                        src={previewUrl}
+                        alt={selectedFile?.name || 'PNG Preview'}
+                        className="max-h-44 object-contain rounded-xl"
+                      />
+                    ) : (
+                      <Upload className="w-7 h-7 text-ischool-600" />
+                    )}
+                    <span className="text-xs font-bold text-neutral-600 truncate max-w-full">
+                      {selectedFile ? selectedFile.name : t.tplPngRequired}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/png,.png"
+                      onChange={handleFileChange}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-neutral-600 mb-1">
+                    {t.tplNameEnLabel}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editingTemplate.name_en || ''}
+                    onChange={(e) => setEditingTemplate({ ...editingTemplate, name_en: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 font-semibold focus:outline-none focus:border-ischool-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs text-neutral-600 mb-1">
+                    {t.tplNameThLabel}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editingTemplate.name_th || ''}
+                    onChange={(e) => setEditingTemplate({ ...editingTemplate, name_th: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 font-semibold focus:outline-none focus:border-ischool-600"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-neutral-600 mb-1">
+                    {t.tplCategoryLabel}
+                  </label>
                   <select
-                    value={editingTemplate.category || 'minimal'}
+                    value={editingTemplate.category || 'custom'}
                     onChange={(e) => setEditingTemplate({ ...editingTemplate, category: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-cream-300 font-semibold bg-white focus:outline-none"
+                    className="w-full px-3 py-2.5 rounded-xl border border-neutral-300 font-semibold bg-white focus:outline-none"
                   >
-                    <option value="minimal">Minimal</option>
-                    <option value="pastel">Pastel</option>
-                    <option value="cute">Cute</option>
-                    <option value="birthday">Birthday</option>
-                    <option value="anniversary">Anniversary</option>
-                    <option value="seasonal">Seasonal</option>
-                    <option value="custom">Custom</option>
+                    <option value="custom">{t.tplRootFolderOption}</option>
+                    {folders.map((folder) => (
+                      <option key={folder} value={folder}>
+                        {folder}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
-                <div>
-                  <label className="block uppercase text-[10px] text-neutral-400 mb-1">Layout</label>
-                  <select
-                    value={editingTemplate.layout_type || 'strip_4_vertical'}
-                    onChange={(e) => setEditingTemplate({ ...editingTemplate, layout_type: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-cream-300 font-semibold bg-white focus:outline-none"
-                  >
-                    <option value="strip_4_vertical">Vertical Strip (4)</option>
-                    <option value="single">Single Portrait</option>
-                    <option value="collage_2x2">Collage (2x2)</option>
-                    <option value="group">Group (3 Wide)</option>
-                  </select>
-                </div>
+                {isCreating && (
+                  <div>
+                    <label className="block text-xs text-neutral-600 mb-1">
+                      {t.tplOrientationLabel}
+                    </label>
+                    <select
+                      value={orientation}
+                      onChange={(e) => setOrientation(e.target.value as UploadOrientation)}
+                      className="w-full px-3 py-2.5 rounded-xl border border-neutral-300 font-semibold bg-white focus:outline-none"
+                    >
+                      <option value="auto">{t.tplOrientationAuto}</option>
+                      <option value="portrait">{t.tplOrientationPortrait}</option>
+                      <option value="landscape">{t.tplOrientationLandscape}</option>
+                    </select>
+                  </div>
+                )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block uppercase text-[10px] text-neutral-400 mb-1">Background Color</label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="color"
-                      value={editingTemplate.bg_color || '#FAF9F6'}
-                      onChange={(e) => setEditingTemplate({ ...editingTemplate, bg_color: e.target.value })}
-                      className="w-8 h-8 rounded-lg cursor-pointer border border-cream-300"
-                    />
-                    <input
-                      type="text"
-                      value={editingTemplate.bg_color || '#FAF9F6'}
-                      onChange={(e) => setEditingTemplate({ ...editingTemplate, bg_color: e.target.value })}
-                      className="w-full px-2 py-1.5 rounded-lg border border-cream-300 font-mono text-xs"
-                    />
-                  </div>
-                </div>
+              {isCreating && (
+                <label className="flex items-center gap-2.5 p-3 rounded-xl bg-ischool-50 border border-ischool-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={duplicateStrip}
+                    onChange={(e) => setDuplicateStrip(e.target.checked)}
+                    className="w-4 h-4 accent-ischool-600"
+                  />
+                  <span className="text-xs font-bold text-neutral-800">
+                    {t.tplDuplicateStripLabel}
+                  </span>
+                </label>
+              )}
 
-                <div>
-                  <label className="block uppercase text-[10px] text-neutral-400 mb-1">Border Color</label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="color"
-                      value={editingTemplate.border_color || '#E8E3D9'}
-                      onChange={(e) => setEditingTemplate({ ...editingTemplate, border_color: e.target.value })}
-                      className="w-8 h-8 rounded-lg cursor-pointer border border-cream-300"
-                    />
-                    <input
-                      type="text"
-                      value={editingTemplate.border_color || '#E8E3D9'}
-                      onChange={(e) => setEditingTemplate({ ...editingTemplate, border_color: e.target.value })}
-                      className="w-full px-2 py-1.5 rounded-lg border border-cream-300 font-mono text-xs"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 mt-4">
+              <div className="flex items-center justify-end gap-3 mt-2">
                 <button
                   type="button"
-                  onClick={() => { setEditingTemplate(null); setIsCreating(false); }}
-                  className="px-4 py-2 rounded-xl text-neutral-500 hover:bg-neutral-100 font-bold"
+                  onClick={closeModal}
+                  className="px-4 py-2.5 rounded-xl text-neutral-600 hover:bg-neutral-100 font-bold cursor-pointer"
                 >
-                  Cancel
+                  {t.cancel}
                 </button>
-                <TouchButton type="submit" variant="primary" size="sm">
-                  Save Template
+                <TouchButton type="submit" variant="primary" size="sm" disabled={isSubmitting}>
+                  {isSubmitting ? t.tplUploading : t.tplSaveBtn}
                 </TouchButton>
               </div>
             </form>
@@ -221,76 +457,98 @@ export const AdminTemplatesView: React.FC = () => {
       )}
 
       {/* Templates Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-        {templates.map((tpl) => (
-          <div
-            key={tpl.id}
-            className={`bg-white rounded-3xl p-5 border-2 transition-all shadow-soft flex flex-col justify-between ${
-              tpl.is_active ? 'border-cream-200' : 'border-neutral-200 opacity-60'
-            }`}
-          >
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-cream-100 text-neutral-500">
-                  {tpl.category}
-                </span>
+      {loading && templates.length === 0 ? (
+        <div className="text-sm font-bold text-neutral-500">{t.loading}</div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 pb-6">
+          {displayedTemplates.map((tpl) => {
+            const isLandscape = tpl.canvas_width > tpl.canvas_height;
+            const slotCount = parseSlotCount(tpl.photo_slots_json);
 
-                <button
-                  onClick={() => handleToggleActive(tpl)}
-                  className={`flex items-center gap-1 text-xs font-bold cursor-pointer ${
-                    tpl.is_active ? 'text-emerald-600' : 'text-neutral-400'
-                  }`}
-                >
-                  {tpl.is_active ? (
-                    <>
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Active</span>
-                    </>
-                  ) : (
-                    <>
-                      <XCircle className="w-4 h-4" />
-                      <span>Disabled</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {/* Color swatch & Layout badge */}
+            return (
               <div
-                className="w-full h-28 rounded-2xl mb-3 flex items-center justify-center p-3 border shadow-inner"
-                style={{ backgroundColor: tpl.bg_color, borderColor: tpl.border_color }}
+                key={tpl.id}
+                className={`paper-card bg-white rounded-3xl p-5 border-2 transition-colors flex flex-col justify-between ${
+                  tpl.is_active ? 'border-neutral-200' : 'border-neutral-200 opacity-60'
+                }`}
               >
-                <div className="flex gap-2">
-                  {[1, 2, 3].map((n) => (
-                    <div key={n} className="w-10 h-16 rounded-md bg-black/10 border border-black/5" />
-                  ))}
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                        {tpl.category === 'custom' ? t.tplRootFolderOption : tpl.category}
+                      </span>
+                      <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-ischool-50 text-ischool-700 border border-ischool-200">
+                        {isLandscape ? t.tplOrientationBadgeLandscape : t.tplOrientationBadgePortrait}
+                      </span>
+                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-neutral-100 text-neutral-600">
+                        {t.tplSlotsCount.replace('{count}', String(slotCount))}
+                      </span>
+                    </div>
+
+                    <button
+                      onClick={() => handleToggleActive(tpl)}
+                      className={`flex items-center gap-1 text-xs font-bold cursor-pointer ${
+                        tpl.is_active ? 'text-emerald-600' : 'text-neutral-400'
+                      }`}
+                    >
+                      {tpl.is_active ? (
+                        <>
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>{t.tplActive}</span>
+                        </>
+                      ) : (
+                        <>
+                          <XCircle className="w-4 h-4" />
+                          <span>{t.tplDisabled}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Real Template Thumbnail Image */}
+                  <div className="w-full h-56 rounded-2xl mb-3 flex items-center justify-center p-2 border border-neutral-200 bg-neutral-50 overflow-hidden">
+                    <img
+                      src={tpl.thumbnail_url}
+                      alt={language === 'th' ? tpl.name_th : tpl.name_en}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+
+                  <h4 className="text-base font-black text-neutral-900">
+                    {language === 'th' ? tpl.name_th : tpl.name_en}
+                  </h4>
+                  <p className="text-xs font-semibold text-neutral-500">
+                    {language === 'th' ? tpl.name_en : tpl.name_th}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between pt-4 mt-3 border-t border-neutral-200">
+                  <span className="text-xs font-semibold text-neutral-500">
+                    {tpl.canvas_width}×{tpl.canvas_height} px
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => { setIsCreating(false); setEditingTemplate(tpl); }}
+                      aria-label={t.tplEditModalTitle.replace('{id}', String(tpl.id))}
+                      className="p-2.5 rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-700 cursor-pointer"
+                    >
+                      <Edit2 className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => handleDelete(tpl.id)}
+                      aria-label={t.tplDeleteConfirm}
+                      className="p-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
-
-              <h4 className="text-base font-black text-korean-charcoal">{tpl.name_en}</h4>
-              <p className="text-xs font-semibold text-neutral-400">{tpl.name_th}</p>
-            </div>
-
-            <div className="flex items-center justify-between pt-4 mt-3 border-t border-cream-200">
-              <span className="text-[11px] font-mono text-neutral-400">Layout: {tpl.layout_type}</span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => { setIsCreating(false); setEditingTemplate(tpl); }}
-                  className="p-2 rounded-xl bg-cream-100 hover:bg-cream-200 text-neutral-700 cursor-pointer"
-                >
-                  <Edit2 className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={() => handleDelete(tpl.id)}
-                  className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

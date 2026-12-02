@@ -15,7 +15,14 @@ import { SessionCompleteScreen } from './components/kiosk/SessionCompleteScreen'
 import { CustomerDisplayScreen } from './components/kiosk/CustomerDisplayScreen';
 import { AdminLoginModal } from './components/admin/AdminLoginModal';
 import { AdminLayout } from './components/admin/AdminLayout';
-import { AlertCircle, X } from 'lucide-react';
+import { AlertCircle, X, Snowflake } from 'lucide-react';
+
+const WINTER_FLAKES = Array.from({ length: 16 }, (_, i) => ({
+  left: `${(i * 6.3 + (i % 3) * 1.5) % 98}%`,
+  duration: `${8 + (i % 5) * 2.2}s`,
+  delay: `${-(i * 1.1)}s`,
+  size: 12 + (i % 4) * 4
+}));
 
 const KioskApp: React.FC = () => {
   const { screen, error, setError, template, finalPhoto, capturedPhotos, isLoading } = useKiosk();
@@ -41,19 +48,41 @@ const KioskApp: React.FC = () => {
       finalPhotoGifUrl: finalPhoto?.gifUrl,
       isComposing: isLoading && screen === 'CAMERA',
       countdown: null,
-      flash: false
+      flash: false,
+      theme
     });
-  }, [screen, language, template, finalPhoto, capturedPhotos, isLoading]);
+  }, [screen, language, template, finalPhoto, capturedPhotos, isLoading, theme]);
 
   return (
     <div
       data-theme={theme}
       className={`relative w-screen h-screen flex flex-col overflow-hidden font-sans transition-colors duration-200 ${
-        theme === 'paper'
+        theme === 'christmas'
+          ? 'theme-christmas-bg'
+          : theme === 'paper'
           ? 'theme-paper-bg'
           : 'bg-ischool-50'
       }`}
     >
+      {/* Subtle CSS Winter Snowfall behind cards (disabled during active camera framing) */}
+      {theme === 'christmas' && screen !== 'CAMERA' && (
+        <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden z-0">
+          {WINTER_FLAKES.map((flake, idx) => (
+            <Snowflake
+              key={idx}
+              className="winter-flake text-sky-200/80"
+              style={{
+                left: flake.left,
+                width: `${flake.size}px`,
+                height: `${flake.size}px`,
+                animationDuration: flake.duration,
+                animationDelay: flake.delay
+              }}
+            />
+          ))}
+        </div>
+      )}
+
       {/* Kiosk Navigation Header */}
       <KioskHeader />
 
@@ -74,7 +103,7 @@ const KioskApp: React.FC = () => {
       )}
 
       {/* Screen Router */}
-      <main className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
+      <main className="flex-1 flex flex-col min-h-0 overflow-hidden relative z-10">
         {screen === 'HOME' && <HomeScreen />}
         {screen === 'MODE_SELECT' && <ModeSelectionScreen />}
         {screen === 'TEMPLATE_SELECT' && <TemplateSelectionScreen />}

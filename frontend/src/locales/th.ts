@@ -18,7 +18,7 @@ export const th = {
 
   // Home Screen
   homeTitle: 'iSchool x MobiLib',
-  homeSubtitle: 'บันทึกความทรงจำสุดประทับใจในงานวิชาการ iSchool KKU & MobiLib',
+  homeSubtitle: 'บันทึกทุกความทรงจำสุดประทับใจกับ iSchool KKU & MobiLib',
   homeTouchInstruction: 'แตะหน้าจอเพื่อเริ่มต้น',
   systemStatusCamera: 'กล้อง',
   systemStatusPrinter: 'เครื่องพิมพ์',
@@ -42,8 +42,8 @@ export const th = {
   groupBadge: '3 ช็อต • มุมกว้าง',
 
   // Template Selection
-  templateTitle: 'เลือกกรอบและธีมสี',
-  templateSubtitle: 'มีกรอบรูปแบบ iSchool, มินิมอล และวันพิเศษมากมายให้เลือก',
+  templateTitle: 'เลือก Template',
+  templateSubtitle: 'เลือกโฟลเดอร์งานและกรอบรูปที่ต้องการ',
   copiesLabel: 'จำนวนพิมพ์',
   copiesUnit: 'ใบ',
   proceedToCameraWithCopies: 'ถัดไป: ไปถ่ายรูป (พิมพ์ {copies} ใบ)',
@@ -69,6 +69,7 @@ export const th = {
   capturingNow: 'ชีสสสส!',
   cameraError: 'ไม่สามารถเปิดกล้องได้ กำลังเปิดโหมดภาพจำลองเพื่อทดสอบ',
   switchCamera: 'สลับกล้อง',
+  flipCamera: 'กลับด้าน',
   cameraSimulatedBadge: 'โหมดจำลอง',
   cameraConnectRealHint: 'คลิกเพื่อเชื่อมต่อกล้องจริง',
   cameraAllowPrompt: 'กรุณากด "Allow (อนุญาต)" ให้เบราว์เซอร์เข้าถึงกล้อง',
@@ -134,7 +135,7 @@ export const th = {
   gifLoopTag: 'GIF LOOP',
   mobileDownloadTitle: 'สแกนรับไฟล์มือถือ',
   mobileDownloadSubtitle: 'ดาวน์โหลดลงมือถือทันที',
-  mobileDownloadFormats: 'ดาวน์โหลดได้ทั้งรูปถ่าย (JPG) และ GIF ดุ๊กดิ๊ก',
+  mobileDownloadFormats: 'ดาวน์โหลดได้ทั้งรูปถ่าย (PNG ไม่ลดคุณภาพ) และ GIF ดุ๊กดิ๊ก',
   onlineMode4G5G: '4G/5G Online สแกนได้ทุกค่าย',
   localLanMode: 'โหมดวงแลน Wi-Fi',
   refreshQr: 'รีเฟรช QR',
@@ -178,6 +179,7 @@ export const th = {
   tvScanQr: 'สแกน QR Code เพื่อรับรูปภาพและ GIF',
 
   // Themes
+  themeChristmas: 'คริสต์มาสหน้าหนาว',
   themeIschool: 'ธีม iSchool ส้ม',
   themePaper: 'ธีมกระดาษน่ารัก',
 
@@ -188,5 +190,41 @@ export const th = {
   adminPasswordLabel: 'รหัสผ่าน',
   adminSigningIn: 'กำลังตรวจสอบ...',
   adminSignIn: 'เข้าสู่ระบบ',
-  adminConsoleSubtitle: 'แผงควบคุมระบบ'
+  adminConsoleSubtitle: 'แผงควบคุมระบบ',
+
+  // Template Admin Management
+  tplManageTitle: 'จัดการเทมเพลต PNG',
+  tplManageSubtitle: 'อัปโหลดกรอบภาพ PNG แบบไม่ลดคุณภาพ และตั้งค่าแนวตั้ง/แนวนอน',
+  tplAddUploadBtn: 'อัปโหลดเทมเพลต PNG',
+  tplUploadModalTitle: 'อัปโหลดเทมเพลต PNG ใหม่',
+  tplEditModalTitle: 'แก้ไขเทมเพลต #{id}',
+  tplNameEnLabel: 'ชื่อเทมเพลต (ภาษาอังกฤษ)',
+  tplNameThLabel: 'ชื่อเทมเพลต (ภาษาไทย)',
+  tplCategoryLabel: 'โฟลเดอร์งาน',
+  tplFolderFilterLabel: 'โฟลเดอร์งาน',
+  tplRootFolderOption: 'ทั่วไป (นอกโฟลเดอร์)',
+  tplNewFolderBtn: 'สร้างโฟลเดอร์',
+  tplNewFolderPlaceholder: 'ชื่อโฟลเดอร์งาน เช่น icadl',
+  tplCreateFolderConfirm: 'สร้าง',
+  tplSyncFolderBtn: 'ซิงค์ PNG จากโฟลเดอร์',
+  tplSyncing: 'กำลังซิงค์...',
+  tplSyncResult: 'นำเข้าใหม่ {imported} รูป (ข้ามที่มีแล้ว {skipped} รูป)',
+  tplEnableFolderBtn: 'เปิดทั้งโฟลเดอร์',
+  tplDisableFolderBtn: 'ปิดทั้งโฟลเดอร์',
+  tplEmptyInFolder: 'ยังไม่มีเทมเพลตที่เปิดใช้งานในโฟลเดอร์นี้',
+  tplOrientationLabel: 'ทิศทางกรอบภาพ',
+  tplOrientationAuto: 'อัตโนมัติตามไฟล์ PNG',
+  tplOrientationPortrait: 'แนวตั้ง (Portrait)',
+  tplOrientationLandscape: 'แนวนอน (Landscape)',
+  tplPngFileLabel: 'ไฟล์กรอบภาพ PNG (เจาะช่องโปร่งใส — ไม่ลดคุณภาพ)',
+  tplPngRequired: 'กรุณาเลือกไฟล์ .png',
+  tplDuplicateStripLabel: 'สตริปคู่ซ้าย-ขวา (ใช้ช็อตซ้ำซ้ายและขวา)',
+  tplSaveBtn: 'บันทึกเทมเพลต',
+  tplUploading: 'กำลังอัปโหลด...',
+  tplDeleteConfirm: 'ยืนยันการลบเทมเพลตนี้และไฟล์ PNG?',
+  tplActive: 'เปิดใช้งาน',
+  tplDisabled: 'ปิดใช้งาน',
+  tplOrientationBadgePortrait: 'แนวตั้ง',
+  tplOrientationBadgeLandscape: 'แนวนอน',
+  tplSlotsCount: '{count} ช่อง'
 };

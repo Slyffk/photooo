@@ -152,8 +152,8 @@ export async function generateSessionGif(
   options: GifOptions = {}
 ): Promise<{ gifPath: string; filename: string }> {
   const {
-    width = 480,
-    height = 360,
+    width = 720,
+    height = 540,
     delayCentiseconds = 45, // 450ms per frame
     boomerang = true
   } = options;
