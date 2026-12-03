@@ -14,14 +14,19 @@ export const HomeScreen: React.FC = () => {
   const [printerReady, setPrinterReady] = useState(true);
 
   useEffect(() => {
-    // Check hardware readiness
-    api.getCameraStatus()
-      .then((res) => setCameraReady(res.status === 'ready'))
-      .catch(() => setCameraReady(false));
+    const checkHardware = () => {
+      api.getCameraStatus()
+        .then((res) => setCameraReady(res.status === 'ready'))
+        .catch(() => setCameraReady(false));
 
-    api.getPrinters()
-      .then((res) => setPrinterReady(res.printers.length > 0))
-      .catch(() => setPrinterReady(false));
+      api.getPrinters()
+        .then((res) => setPrinterReady(res.printers.length > 0))
+        .catch(() => setPrinterReady(false));
+    };
+
+    checkHardware();
+    const timer = window.setInterval(checkHardware, 15000);
+    return () => window.clearInterval(timer);
   }, []);
 
   return (

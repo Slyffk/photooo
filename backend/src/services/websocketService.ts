@@ -5,7 +5,7 @@ let wss: WebSocketServer | null = null;
 const clients = new Set<WebSocket>();
 
 export interface WsEvent {
-  event: 'camera_ready' | 'photo_captured' | 'processing_complete' | 'print_started' | 'print_completed' | 'printer_error' | 'session_updated' | 'heartbeat';
+  event: 'camera_ready' | 'photo_captured' | 'photo_upgraded' | 'processing_complete' | 'print_started' | 'print_completed' | 'printer_error' | 'session_updated' | 'heartbeat';
   payload: Record<string, unknown>;
   timestamp: string;
 }

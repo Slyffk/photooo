@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Printer,
   QrCode,
@@ -15,6 +15,7 @@ import { TouchButton } from '../common/TouchButton';
 import { api } from '../../services/api';
 import { soundService } from '../../services/audioService';
 import { displaySync } from '../../services/displaySync';
+import { wsClient } from '../../services/websocket';
 
 export const PrintAndDownloadScreen: React.FC = () => {
   const { t } = useLanguage();
@@ -26,6 +27,7 @@ export const PrintAndDownloadScreen: React.FC = () => {
   const [printMessage, setPrintMessage] = useState<string>(
     t.printDispatching.replace('{copies}', String(copies))
   );
+  const [reprintCooldown, setReprintCooldown] = useState<boolean>(false);
 
   // QR Download state
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
@@ -38,9 +40,12 @@ export const PrintAndDownloadScreen: React.FC = () => {
     }
   }, [qrDataUrl]);
 
-  // Initialize printers, QR code, and sound
+  // Initialize printers, QR code, sound, and real backend print status tracking
+  const activeJobIdRef = useRef<number | null>(finalPhoto?.printJobId ?? null);
+
   useEffect(() => {
     soundService.playCelebrationChime();
+    activeJobIdRef.current = finalPhoto?.printJobId ?? null;
 
     // 1. Fetch Printers
     api.getPrinters()
@@ -61,34 +66,72 @@ export const PrintAndDownloadScreen: React.FC = () => {
         .finally(() => setQrLoading(false));
     }
 
-    // 3. Auto-print status update (autoPrint was dispatched during compose)
-    const timer = setTimeout(() => {
-      setPrintStatus('completed');
-      setPrintMessage(t.printCompletedMsg.replace('{copies}', String(copies)));
-    }, 4500);
+    // 3. Track real printer completion or failure via WebSocket + status polling
+    const unsubComplete = wsClient.on('print_completed', (payload: any) => {
+      if ((session && payload.sessionId === session.id) || (activeJobIdRef.current && payload.jobId === activeJobIdRef.current)) {
+        setPrintStatus('completed');
+        setPrintMessage(t.printCompletedMsg.replace('{copies}', String(copies)));
+      }
+    });
+    const unsubError = wsClient.on('printer_error', (payload: any) => {
+      if ((session && payload.sessionId === session.id) || (activeJobIdRef.current && payload.jobId === activeJobIdRef.current)) {
+        setPrintStatus('failed');
+        setPrintMessage(payload.error || t.printFailedMsg);
+      }
+    });
 
-    return () => clearTimeout(timer);
-  }, [session, copies, t.printCompletedMsg]);
+    const finishedJobIdRef = { current: null as number | null };
+    const pollId = window.setInterval(() => {
+      const jobId = activeJobIdRef.current;
+      if (!jobId || jobId === finishedJobIdRef.current) return;
+      api.getPrintStatus(jobId)
+        .then((job) => {
+          if (job.status === 'completed') {
+            finishedJobIdRef.current = jobId;
+            setPrintStatus('completed');
+            setPrintMessage(t.printCompletedMsg.replace('{copies}', String(copies)));
+          } else if (job.status === 'failed') {
+            finishedJobIdRef.current = jobId;
+            setPrintStatus('failed');
+            setPrintMessage(job.message || t.printFailedMsg);
+          }
+        })
+        .catch(() => {});
+    }, 1000);
 
-  // Handle manual reprint if needed
+    // Fallback check when no printJobId was dispatched (e.g., autoPrint disabled)
+    const fallbackTimer = !activeJobIdRef.current
+      ? window.setTimeout(() => {
+          setPrintStatus('completed');
+          setPrintMessage(t.printCompletedMsg.replace('{copies}', String(copies)));
+        }, 4500)
+      : null;
+
+    return () => {
+      unsubComplete();
+      unsubError();
+      window.clearInterval(pollId);
+      if (fallbackTimer) window.clearTimeout(fallbackTimer);
+    };
+  }, [session, finalPhoto?.printJobId, copies, t.printCompletedMsg, t.printFailedMsg]);
+
+  // Handle manual reprint if needed (short 1.5s debounce lets staff queue extra batches anytime)
   const handleReprint = async () => {
-    if (!session || printStatus === 'printing') return;
+    if (!session || reprintCooldown) return;
 
+    setReprintCooldown(true);
+    window.setTimeout(() => setReprintCooldown(false), 1500);
     setPrintStatus('printing');
     setPrintMessage(t.printReprintDispatching.replace('{copies}', String(copies)));
 
     try {
-      await api.submitPrintJob({
+      const job = await api.submitPrintJob({
         sessionId: session.id,
         copies: copies || 1,
         paperSize: '4x6',
         printerName: selectedPrinter
       });
-
-      setTimeout(() => {
-        setPrintStatus('completed');
-        setPrintMessage(t.printReprintCompleted.replace('{copies}', String(copies)));
-      }, 4000);
+      activeJobIdRef.current = job.jobId;
     } catch (err: any) {
       setPrintStatus('failed');
       setPrintMessage(err?.message || t.printFailedMsg);
@@ -160,7 +203,7 @@ export const PrintAndDownloadScreen: React.FC = () => {
 
           <button
             onClick={handleReprint}
-            disabled={printStatus === 'printing'}
+            disabled={reprintCooldown}
             className="w-full py-3 rounded-2xl bg-ischool-50 hover:bg-ischool-100 text-ischool-700 text-xs font-black flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-colors disabled:opacity-50"
           >
             <Printer className="w-4 h-4" />
@@ -168,7 +211,7 @@ export const PrintAndDownloadScreen: React.FC = () => {
           </button>
         </div>
 
-        {/* Card 2: Live Animated Boomerang GIF Preview */}
+        {/* Card 2: Live Video MP4 or Boomerang GIF Preview */}
         <div className="paper-card bg-white rounded-3xl border-2 border-neutral-200 p-5 flex flex-col justify-between items-center text-center">
           <div className="w-full flex items-center justify-center gap-3 mb-3">
             <div className="p-3 rounded-2xl bg-orange-50 text-ischool-700 border border-orange-200">
@@ -176,17 +219,31 @@ export const PrintAndDownloadScreen: React.FC = () => {
             </div>
             <div className="text-left">
               <h3 className="text-xl font-black text-neutral-900 leading-none">
-                {t.gifCardTitle}
+                {finalPhoto?.videoUrl ? t.videoCardTitle : t.gifCardTitle}
               </h3>
               <span className="text-xs font-bold text-neutral-500 mt-1 block">
-                {t.gifCardSubtitle}
+                {finalPhoto?.videoUrl ? t.videoCardSubtitle : t.gifCardSubtitle}
               </span>
             </div>
           </div>
 
-          {/* Live GIF View */}
+          {/* Live Video / GIF View */}
           <div className="flex-1 w-full flex items-center justify-center my-auto p-2">
-            {finalPhoto?.gifUrl ? (
+            {finalPhoto?.videoUrl ? (
+              <div className="relative rounded-2xl overflow-hidden border-2 border-neutral-200 max-h-64 flex items-center justify-center bg-black">
+                <video
+                  src={finalPhoto.videoUrl}
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  className="max-h-60 w-auto object-contain"
+                />
+                <div className="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-ischool-600 text-white text-xs font-black">
+                  {t.videoLiveTag}
+                </div>
+              </div>
+            ) : finalPhoto?.gifUrl ? (
               <div className="relative rounded-2xl overflow-hidden border-2 border-neutral-200 max-h-64 flex items-center justify-center bg-black">
                 <img
                   src={finalPhoto.gifUrl}
@@ -207,7 +264,7 @@ export const PrintAndDownloadScreen: React.FC = () => {
           </div>
 
           <p className="text-xs font-bold text-ischool-800 bg-orange-50 px-3 py-1.5 rounded-xl border border-orange-200 mt-2">
-            {t.gifSaveHint}
+            {finalPhoto?.videoUrl ? t.videoSaveHint : t.gifSaveHint}
           </p>
         </div>
 

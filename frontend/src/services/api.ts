@@ -55,10 +55,17 @@ export const api = {
     request<{ message: string }>(`/sessions/${id}/reset`, { method: 'POST' }),
 
   // Photos
-  uploadCapturedPhoto: (sessionId: string, shotIndex: number, imageBase64: string, width?: number, height?: number) =>
+  uploadCapturedPhoto: (
+    sessionId: string,
+    shotIndex: number,
+    imageBase64: string,
+    width?: number,
+    height?: number,
+    isPreview: boolean = false
+  ) =>
     request<CapturedPhoto>('/photos/upload', {
       method: 'POST',
-      body: JSON.stringify({ sessionId, shotIndex, imageBase64, width, height })
+      body: JSON.stringify({ sessionId, shotIndex, imageBase64, width, height, isPreview })
     }),
 
   getSessionPhotos: (sessionId: string) =>
@@ -84,11 +91,26 @@ export const api = {
     slotAssignments?: number[] | Record<number, number>;
     copies?: number;
     autoPrint?: boolean;
+    mirror?: boolean;
   }) =>
     request<FinalPhoto>('/photos/compose', {
       method: 'POST',
       body: JSON.stringify(payload)
     }),
+
+  uploadShotClip: async (sessionId: string, shotIndex: number, clipBlob: Blob): Promise<void> => {
+    const formData = new FormData();
+    formData.append('sessionId', sessionId);
+    formData.append('shotIndex', String(shotIndex));
+    formData.append('clip', clipBlob, `clip_shot_${shotIndex}.webm`);
+    const res = await fetch(`${API_BASE}/photos/upload-clip`, {
+      method: 'POST',
+      body: formData
+    });
+    if (!res.ok) {
+      throw new Error('Failed to upload live clip');
+    }
+  },
 
   getFinalPhoto: (sessionId: string) =>
     request<FinalPhoto>(`/photos/final/${sessionId}`),
@@ -175,6 +197,10 @@ export const api = {
     request<any>('/camera/select', {
       method: 'POST',
       body: JSON.stringify({ deviceId })
+    }),
+  triggerCameraShutter: () =>
+    request<{ triggered: boolean; windowTitle?: string; reason?: string }>('/camera/trigger-shutter', {
+      method: 'POST'
     }),
 
   // Print

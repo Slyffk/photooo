@@ -263,7 +263,10 @@ export class CameraAdapter {
   /**
    * Capture current frame from live stream or simulated feed as JPEG base64 Data URL
    */
-  captureFrame(mirror: boolean = true): string {
+  captureFrame(
+    mirror: boolean = true,
+    options?: { maxWidth?: number; quality?: number; mimeType?: 'image/jpeg' | 'image/png' }
+  ): string {
     if (!this.canvasElement) {
       this.canvasElement = document.createElement('canvas');
     }
@@ -275,8 +278,11 @@ export class CameraAdapter {
       throw new Error('Video element not initialized for capture');
     }
 
-    const width = video.videoWidth || 1920;
-    const height = video.videoHeight || 1080;
+    const srcWidth = video.videoWidth || 1920;
+    const srcHeight = video.videoHeight || 1080;
+    const maxWidth = options?.maxWidth;
+    const width = maxWidth && srcWidth > maxWidth ? maxWidth : srcWidth;
+    const height = maxWidth && srcWidth > maxWidth ? Math.round((srcHeight / srcWidth) * maxWidth) : srcHeight;
 
     canvas.width = width;
     canvas.height = height;
@@ -294,7 +300,7 @@ export class CameraAdapter {
     ctx.drawImage(video, 0, 0, width, height);
     ctx.restore();
 
-    return canvas.toDataURL('image/png');
+    return canvas.toDataURL(options?.mimeType || 'image/png', options?.quality);
   }
 
   /**
@@ -307,6 +313,10 @@ export class CameraAdapter {
 
   getIsSimulated(): boolean {
     return this.isSimulated;
+  }
+
+  getStream(): MediaStream | null {
+    return this.stream;
   }
 
   /**
@@ -412,6 +422,116 @@ export class CameraAdapter {
     videoEl.play().catch(() => {});
 
     this.simulatedInterval = window.setInterval(drawSimulatedFrame, 1000 / 30);
+  }
+}
+
+export class LiveClipRecorder {
+  private stream: MediaStream | null = null;
+  private recorder: MediaRecorder | null = null;
+  private chunks: Blob[] = [];
+  private startedAt = 0;
+  private prevBlob: Blob | null = null;
+  private rolloverTimer: number | null = null;
+  private mimeType = '';
+  private stopped = false;
+
+  start(stream: MediaStream | null): void {
+    this.stop();
+    if (!stream || typeof MediaRecorder === 'undefined') return;
+
+    this.stream = stream;
+    this.stopped = false;
+    this.mimeType =
+      ['video/webm;codecs=vp8', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
+    this.startSegment();
+    this.rolloverTimer = window.setInterval(() => {
+      this.rollover();
+    }, 3200);
+  }
+
+  private startSegment(): void {
+    if (this.stopped || !this.stream) return;
+    try {
+      const rec = this.mimeType
+        ? new MediaRecorder(this.stream, { mimeType: this.mimeType, videoBitsPerSecond: 2_500_000 })
+        : new MediaRecorder(this.stream);
+      this.chunks = [];
+      this.startedAt = Date.now();
+      this.recorder = rec;
+      rec.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) this.chunks.push(e.data);
+      };
+      rec.start();
+    } catch (err) {
+      console.warn('LiveClipRecorder start failed:', err);
+    }
+  }
+
+  private rollover(): void {
+    const rec = this.recorder;
+    if (!rec || rec.state !== 'recording' || this.stopped) return;
+    const chunksRef = this.chunks;
+    const mime = this.mimeType || 'video/webm';
+    rec.onstop = () => {
+      if (chunksRef.length > 0) {
+        this.prevBlob = new Blob(chunksRef, { type: mime });
+      }
+    };
+    try {
+      rec.stop();
+    } catch {}
+    this.startSegment();
+  }
+
+  async captureClip(): Promise<Blob | null> {
+    const rec = this.recorder;
+    const elapsed = Date.now() - this.startedAt;
+
+    // If current segment just started (< 1.2s) and previous 3.2s clip exists, use previous valid clip
+    if (elapsed < 1200 && this.prevBlob && this.prevBlob.size > 2000) {
+      return this.prevBlob;
+    }
+
+    if (!rec || rec.state !== 'recording') {
+      return this.prevBlob;
+    }
+
+    const chunksRef = this.chunks;
+    const mime = this.mimeType || 'video/webm';
+    const blob = await new Promise<Blob | null>((resolve) => {
+      rec.onstop = () => {
+        const result = chunksRef.length > 0 ? new Blob(chunksRef, { type: mime }) : this.prevBlob;
+        resolve(result);
+      };
+      try {
+        rec.stop();
+      } catch {
+        resolve(this.prevBlob);
+      }
+    });
+
+    if (blob && blob.size > 2000) {
+      this.prevBlob = blob;
+    }
+    this.startSegment();
+    return blob && blob.size > 2000 ? blob : null;
+  }
+
+  stop(): void {
+    this.stopped = true;
+    if (this.rolloverTimer) {
+      window.clearInterval(this.rolloverTimer);
+      this.rolloverTimer = null;
+    }
+    if (this.recorder && this.recorder.state === 'recording') {
+      try {
+        this.recorder.stop();
+      } catch {}
+    }
+    this.recorder = null;
+    this.chunks = [];
+    this.prevBlob = null;
+    this.stream = null;
   }
 }
 

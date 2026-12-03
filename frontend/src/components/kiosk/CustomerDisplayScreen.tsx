@@ -100,7 +100,7 @@ export const CustomerDisplayScreen: React.FC = () => {
 
   const showResultOverlay =
     (syncState.screen === 'FINAL_PREVIEW' || syncState.screen === 'PRINT_DOWNLOAD') &&
-    (syncState.finalPhotoJpgUrl || syncState.finalPhotoGifUrl);
+    (syncState.finalPhotoJpgUrl || syncState.finalPhotoVideoUrl || syncState.finalPhotoGifUrl);
 
   const canvasW = syncState.canvasWidth || 726;
   const canvasH = syncState.canvasHeight || 1024;
@@ -247,7 +247,7 @@ export const CustomerDisplayScreen: React.FC = () => {
       )}
 
       {/* 3. Ultra-Minimal Top Bar (Brand Logo & Shot Counter only) */}
-      <div className="absolute top-3 inset-x-4 flex items-center justify-between z-20 pointer-events-none">
+      <div className="absolute top-3 inset-x-4 flex items-center justify-between z-40 pointer-events-none">
         <div className="bg-white/95 px-3.5 py-1.5 rounded-2xl shadow-md border border-neutral-200/80 flex items-center">
           <img
             src="/logos/logo_ischool_x_mobilib.png"
@@ -369,48 +369,59 @@ export const CustomerDisplayScreen: React.FC = () => {
 
       {/* 7. Result, Boomerang GIF & QR Code Overlay */}
       {showResultOverlay && (
-        <div className="absolute inset-0 z-30 bg-black/80 flex items-center justify-center p-8 animate-pop">
-          <div className="max-w-7xl w-full flex flex-col lg:flex-row items-center justify-center gap-8">
+        <div className="absolute inset-0 z-30 bg-black/80 flex items-center justify-center p-6 animate-pop">
+          <div className="max-w-7xl w-full flex flex-col lg:flex-row items-center justify-center gap-5 px-4">
             {syncState.finalPhotoJpgUrl && (
-              <div className="bg-white p-3 rounded-3xl max-h-[75vh] flex items-center justify-center border-2 border-neutral-200">
+              <div className="min-w-0 bg-white p-3 rounded-3xl max-h-[75vh] flex items-center justify-center border-2 border-neutral-200">
                 <img
                   src={syncState.finalPhotoJpgUrl}
                   alt={t.previewTitle}
-                  className="max-h-[70vh] max-w-[38vw] object-contain rounded-2xl"
+                  className="max-h-[70vh] max-w-[35vw] object-contain rounded-2xl"
                 />
               </div>
             )}
 
-            {syncState.finalPhotoGifUrl && (
-              <div className="relative bg-white p-3 rounded-3xl max-h-[75vh] flex flex-col items-center justify-center border-2 border-ischool-500">
+            {(syncState.finalPhotoVideoUrl || syncState.finalPhotoGifUrl) && (
+              <div className="min-w-0 relative bg-white p-3 rounded-3xl max-h-[75vh] flex flex-col items-center justify-center border-2 border-ischool-500">
                 <div className="relative rounded-2xl overflow-hidden bg-black flex items-center justify-center">
-                  <img
-                    src={syncState.finalPhotoGifUrl}
-                    alt={t.gifCardTitle}
-                    className="max-h-[58vh] max-w-[30vw] object-contain"
-                  />
+                  {syncState.finalPhotoVideoUrl ? (
+                    <video
+                      src={syncState.finalPhotoVideoUrl}
+                      autoPlay
+                      loop
+                      muted
+                      playsInline
+                      className="max-h-[58vh] max-w-[26vw] object-contain"
+                    />
+                  ) : (
+                    <img
+                      src={syncState.finalPhotoGifUrl}
+                      alt={t.gifCardTitle}
+                      className="max-h-[58vh] max-w-[26vw] object-contain"
+                    />
+                  )}
                   <span className="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-ischool-600 text-white text-xs font-black">
-                    {t.gifLoopTag}
+                    {syncState.finalPhotoVideoUrl ? t.videoLiveTag : t.gifLoopTag}
                   </span>
                 </div>
                 <span className="text-sm font-black text-neutral-900 mt-2">
-                  {t.gifCardTitle}
+                  {syncState.finalPhotoVideoUrl ? t.videoCardTitle : t.gifCardTitle}
                 </span>
               </div>
             )}
 
             {syncState.qrDataUrl && (
-              <div className="bg-white p-6 rounded-3xl text-center flex flex-col items-center max-w-xs border-4 border-ischool-600">
+              <div className="flex-shrink-0 w-72 xl:w-80 bg-white p-6 rounded-3xl text-center flex flex-col items-center border-4 border-ischool-600">
                 <div className="p-2.5 rounded-2xl bg-ischool-50 text-ischool-600 mb-2">
                   <QrCode className="w-7 h-7" />
                 </div>
-                <h3 className="text-xl font-black text-neutral-900 mb-3">
+                <h3 className="text-xl font-black text-neutral-900 mb-3 leading-snug">
                   {t.tvScanQr}
                 </h3>
                 <img
                   src={syncState.qrDataUrl}
                   alt={t.mobileDownloadTitle}
-                  className="w-52 h-52 object-contain rounded-2xl border border-neutral-200 p-2"
+                  className="w-56 h-56 flex-shrink-0 object-contain rounded-2xl border border-neutral-200 p-2"
                 />
               </div>
             )}

@@ -3,6 +3,10 @@ import http from 'node:http';
 import cors from 'cors';
 import path from 'node:path';
 import dotenv from 'dotenv';
+import sharp from 'sharp';
+
+// Prevent Sharp from holding Windows file locks on captured JPEGs (breaks retake/unlink)
+sharp.cache(false);
 
 import { STORAGE_ROOT, HOTFOLDER_DIR } from './config/paths.js';
 import { runMigrations } from './database/migrations.js';
@@ -97,7 +101,7 @@ try {
   runMigrations();
   seedDatabase();
   startCleanupSchedule();
-  hotfolderService.startWatcher(400);
+  hotfolderService.startWatcher(150);
 } catch (err) {
   console.error('Error during database initialization:', err);
 }
@@ -131,3 +135,9 @@ const handleExit = () => {
 };
 process.on('SIGINT', handleExit);
 process.on('SIGTERM', handleExit);
+process.on('uncaughtException', (err) => {
+  console.error('[Server] Uncaught exception kept process alive:', err);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('[Server] Unhandled rejection kept process alive:', reason);
+});

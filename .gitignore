@@ -39,6 +39,7 @@ pnpm-debug.log*
 *.log
 
 # Editor & OS files
+.netlify/
 .vscode/
 .idea/
 .DS_Store

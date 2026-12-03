@@ -46,13 +46,15 @@ interface KioskContextType {
   slotAssignments: number[];
   setSlotAssignments: React.Dispatch<React.SetStateAction<number[]>>;
   isLoading: boolean;
+  syncProgress: { synced: number; total: number } | null;
+  skipCameraSync: () => void;
   error: string | null;
   setError: (err: string | null) => void;
   // Session Actions
   startNewSession: () => Promise<void>;
   confirmMode: (mode: PhotoMode) => Promise<void>;
   confirmTemplate: (tpl: Template) => Promise<void>;
-  addCapturedPhoto: (shotIndex: number, imageBase64: string) => Promise<CapturedPhoto>;
+  addCapturedPhoto: (shotIndex: number, imageBase64: string, isPreview?: boolean) => Promise<CapturedPhoto>;
   retakeSingleShot: (photoId: number) => Promise<void>;
   retakeAllShots: () => Promise<void>;
   reorderCapturedPhotos: (fromIndex: number, toIndex: number) => void;
@@ -67,6 +69,8 @@ const defaultEditState: PhotoEditState = {
   saturation: 1.0,
   rotation: 0
 };
+
+export const PREVIEW_PENDING_FILENAME = '__preview_pending__.jpg';
 
 const KioskContext = createContext<KioskContextType | undefined>(undefined);
 
@@ -84,32 +88,42 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [copies, setCopies] = useState<number>(1);
   const [slotAssignments, setSlotAssignments] = useState<number[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [syncProgress, setSyncProgress] = useState<{ synced: number; total: number } | null>(null);
+  const skipSyncRef = useRef(false);
+  const startingSessionRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+
+  const skipCameraSync = useCallback(() => {
+    skipSyncRef.current = true;
+  }, []);
 
   // Inactivity timeout reference
   const idleTimerRef = useRef<number | null>(null);
 
-  // Reset inactivity timer on touch/click
+  // Reset inactivity timer on touch/click/keyboard/camera activity (paused while composing)
   const resetIdleTimer = useCallback(() => {
     if (idleTimerRef.current) {
       window.clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = null;
     }
-    // Only timeout if in mid-session (not HOME)
-    if (screen !== 'HOME') {
+    if (screen !== 'HOME' && !isLoading) {
       idleTimerRef.current = window.setTimeout(() => {
         console.log('Session timed out due to customer inactivity');
         resetToHome();
       }, 180 * 1000); // 3 minutes timeout
     }
-  }, [screen]);
+  }, [screen, isLoading]);
 
   useEffect(() => {
+    resetIdleTimer();
     const handleUserActivity = () => resetIdleTimer();
     window.addEventListener('touchstart', handleUserActivity);
     window.addEventListener('mousedown', handleUserActivity);
+    window.addEventListener('keydown', handleUserActivity);
     return () => {
       window.removeEventListener('touchstart', handleUserActivity);
       window.removeEventListener('mousedown', handleUserActivity);
+      window.removeEventListener('keydown', handleUserActivity);
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
     };
   }, [resetIdleTimer]);
@@ -119,7 +133,7 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     wsClient.connect();
   }, []);
 
-  // Listen for WebSocket photo_captured event (from Canon hotfolder or API upload)
+  // Listen for WebSocket photo_captured & photo_upgraded events
   useEffect(() => {
     const unsubscribe = wsClient.on('photo_captured', (payload: any) => {
       if (!session || payload.sessionId !== session.id) return;
@@ -129,7 +143,7 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         session_id: payload.sessionId,
         shot_index: payload.shotIndex,
         file_path: payload.filePath,
-        original_filename: payload.filePath ? payload.filePath.split('/').pop() : 'canon_shot.jpg',
+        original_filename: payload.originalFilename || (payload.filePath ? payload.filePath.split('/').pop() : 'canon_shot.jpg'),
         width: payload.width || 1920,
         height: payload.height || 1080,
         is_selected: 1,
@@ -142,15 +156,39 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const filtered = prev.filter((p) => p.shot_index !== payload.shotIndex && p.id !== payload.photoId);
         return [...filtered, newPhoto].sort((a, b) => a.shot_index - b.shot_index);
       });
+      resetIdleTimer();
+    });
+
+    const unsubUpgraded = wsClient.on('photo_upgraded', (payload: any) => {
+      if (!session || payload.sessionId !== session.id) return;
+
+      setCapturedPhotos((prev) =>
+        prev.map((p) =>
+          p.id === payload.photoId || p.shot_index === payload.shotIndex
+            ? {
+                ...p,
+                file_path: payload.filePath,
+                original_filename: payload.originalFilename || p.original_filename,
+                width: payload.width || p.width,
+                height: payload.height || p.height,
+                dataUrl: payload.dataUrl || p.dataUrl
+              }
+            : p
+        )
+      );
+      resetIdleTimer();
     });
 
     return () => {
       unsubscribe();
+      unsubUpgraded();
     };
   }, [session]);
 
-  // 1. Start new session - goes directly to Template Selection
+  // 1. Start new session - goes directly to Template Selection (guarded against double-tap)
   const startNewSession = async () => {
+    if (startingSessionRef.current) return;
+    startingSessionRef.current = true;
     setIsLoading(true);
     setError(null);
     try {
@@ -167,6 +205,7 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch (err: any) {
       setError(err?.message || 'Could not start new session');
     } finally {
+      startingSessionRef.current = false;
       setIsLoading(false);
     }
   };
@@ -230,11 +269,15 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setScreen('CAMERA');
   };
 
-  // 4. Save captured shot
-  const addCapturedPhoto = async (shotIndex: number, imageBase64: string): Promise<CapturedPhoto> => {
+  // 4. Save captured shot (or fast preview awaiting camera upgrade)
+  const addCapturedPhoto = async (
+    shotIndex: number,
+    imageBase64: string,
+    isPreview: boolean = false
+  ): Promise<CapturedPhoto> => {
     if (!session) throw new Error('No active session');
 
-    const photo = await api.uploadCapturedPhoto(session.id, shotIndex, imageBase64);
+    const photo = await api.uploadCapturedPhoto(session.id, shotIndex, imageBase64, undefined, undefined, isPreview);
     // Attach in-memory base64 for instant preview responsiveness
     const photoWithPreview: CapturedPhoto = {
       ...photo,
@@ -294,13 +337,28 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     ).catch(console.warn);
   };
 
-  // 8. Compose final high-resolution print image
+  // 8. Compose final high-resolution print image (wait for pending 24MP camera upgrades first)
   const composeFinalPhoto = async () => {
     if (!session) return;
     setIsLoading(true);
     setError(null);
+    skipSyncRef.current = false;
 
     try {
+      const deadline = Date.now() + 25_000;
+      while (!skipSyncRef.current && Date.now() < deadline) {
+        const latest = await api.getSessionPhotos(session.id);
+        const selected = latest.filter((p) => p.is_selected === 1);
+        const pendingCount = selected.filter((p) => p.original_filename === PREVIEW_PENDING_FILENAME).length;
+        if (pendingCount === 0) {
+          setCapturedPhotos(latest);
+          break;
+        }
+        setSyncProgress({ synced: selected.length - pendingCount, total: selected.length });
+        await new Promise((r) => setTimeout(r, 450));
+      }
+      setSyncProgress(null);
+
       const final = await api.composePhoto({
         sessionId: session.id,
         templateId: template?.id || session.template_id || 1,
@@ -310,7 +368,8 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         textOverlays,
         slotAssignments,
         copies,
-        autoPrint: true
+        autoPrint: true,
+        mirror: localStorage.getItem('ischool_kiosk_mirror') !== 'false'
       });
 
       setFinalPhoto(final);
@@ -318,6 +377,7 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch (err: any) {
       setError(err?.message || 'Composition failed. Please try again.');
     } finally {
+      setSyncProgress(null);
       setIsLoading(false);
     }
   };
@@ -327,6 +387,8 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (session) {
       api.resetSession(session.id).catch(() => {});
     }
+    skipSyncRef.current = true;
+    setSyncProgress(null);
     setSession(null);
     setCapturedPhotos([]);
     setFinalPhoto(null);
@@ -361,6 +423,8 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         slotAssignments,
         setSlotAssignments,
         isLoading,
+        syncProgress,
+        skipCameraSync,
         error,
         setError,
         startNewSession,

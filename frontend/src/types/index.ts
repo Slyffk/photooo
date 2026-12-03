@@ -62,6 +62,8 @@ export interface FinalPhoto {
   pngUrl: string;
   thumbnailUrl: string;
   gifUrl?: string;
+  videoUrl?: string;
+  printJobId?: number;
   width: number;
   height: number;
   dpi: number;

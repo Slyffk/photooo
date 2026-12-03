@@ -167,6 +167,7 @@ export async function generateSessionGif(
   const quantizedFrames: QuantizedFrame[] = [];
   for (const filePath of validPaths) {
     const singleGif = await sharp(filePath)
+      .rotate()
       .resize(width, height, { fit: 'cover', position: 'center' })
       .gif({ effort: 7, dither: 1.0 })
       .toBuffer();

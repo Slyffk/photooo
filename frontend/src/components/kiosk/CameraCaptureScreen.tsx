@@ -3,14 +3,19 @@ import { Camera, RefreshCw, Volume2, VolumeX, Sparkles, AlertCircle, CheckCircle
 import { useLanguage } from '../../context/LanguageContext';
 import { useKiosk } from '../../context/KioskContext';
 import { TouchButton } from '../common/TouchButton';
-import { cameraAdapter, PREFERRED_CAMERA_STORAGE_KEY, type VideoDeviceInfo } from '../../services/cameraAdapter';
+import {
+  cameraAdapter,
+  PREFERRED_CAMERA_STORAGE_KEY,
+  type VideoDeviceInfo
+} from '../../services/cameraAdapter';
+import { api } from '../../services/api';
 import { soundService } from '../../services/audioService';
 import { wsClient } from '../../services/websocket';
 import { displaySync } from '../../services/displaySync';
 
 export const CameraCaptureScreen: React.FC = () => {
   const { t } = useLanguage();
-  const { mode, template, session, addCapturedPhoto, retakeSingleShot, setScreen, capturedPhotos, composeFinalPhoto } = useKiosk();
+  const { mode, template, session, addCapturedPhoto, retakeSingleShot, setScreen, capturedPhotos, composeFinalPhoto, error } = useKiosk();
 
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -51,8 +56,28 @@ export const CameraCaptureScreen: React.FC = () => {
     return session?.photo_count || (mode === 'single' ? 1 : mode === 'group' ? 3 : 4);
   }, [templateSlots, session, mode]);
 
-  // Next slot index to capture (1-based: 1..totalShots)
-  const currentShotIndex = Math.min(capturedPhotos.length + 1, totalShots);
+  // Lowest unused shot index (1..totalShots) so manual + hotfolder never collide
+  const currentShotIndex = React.useMemo(() => {
+    const used = new Set(capturedPhotos.map((p) => p.shot_index));
+    let idx = 1;
+    while (used.has(idx) && idx < totalShots) idx++;
+    return idx;
+  }, [capturedPhotos, totalShots]);
+
+  const allDoneTriggeredRef = useRef<boolean>(false);
+  const capturingLockRef = useRef<boolean>(false);
+  useEffect(() => {
+    allDoneTriggeredRef.current = false;
+    capturingLockRef.current = false;
+  }, [session?.id]);
+
+  // Recover capture lock if composition failed on CAMERA screen
+  useEffect(() => {
+    if (error) {
+      allDoneTriggeredRef.current = false;
+      setIsAllDone(false);
+    }
+  }, [error]);
 
   // Sync countdown, flash, mirror, and shot progress to Customer TV Display
   useEffect(() => {
@@ -193,7 +218,17 @@ export const CameraCaptureScreen: React.FC = () => {
     setTimeout(() => setFlashActive(false), 450);
   }, []);
 
-  // Listen for WebSocket photo_captured event (fired by Canon Hotfolder or API upload)
+  const finishCaptureFlow = useCallback(() => {
+    if (allDoneTriggeredRef.current) return;
+    allDoneTriggeredRef.current = true;
+    setIsAllDone(true);
+    setTimeout(() => {
+      cameraAdapter.stopStream();
+      composeFinalPhoto();
+    }, 800);
+  }, [composeFinalPhoto]);
+
+  // Listen for WebSocket photo_captured event (physical camera direct shot)
   useEffect(() => {
     const unsub = wsClient.on('photo_captured', (payload: any) => {
       if (!session || payload.sessionId !== session.id) return;
@@ -209,22 +244,18 @@ export const CameraCaptureScreen: React.FC = () => {
       setShotNotice(notice);
       setTimeout(() => setShotNotice(null), 2500);
 
-      // Check if total shots reached
       if (payload.shotIndex >= totalShots || (capturedPhotos.length + 1) >= totalShots) {
-        setIsAllDone(true);
-        setTimeout(() => {
-          cameraAdapter.stopStream();
-          composeFinalPhoto();
-        }, 1200);
+        finishCaptureFlow();
       }
     });
 
     return () => unsub();
-  }, [session, totalShots, capturedPhotos.length, triggerFlash, t, setScreen]);
+  }, [session, totalShots, capturedPhotos.length, triggerFlash, finishCaptureFlow, t]);
 
   // Manual Trigger (Spacebar, Enter, or Touchscreen Shutter Button)
   const triggerManualShot = useCallback(async () => {
-    if (isCapturing || isAllDone || capturedPhotos.length >= totalShots) return;
+    if (capturingLockRef.current || isCapturing || isAllDone || allDoneTriggeredRef.current || capturedPhotos.length >= totalShots) return;
+    capturingLockRef.current = true;
     setIsCapturing(true);
 
     try {
@@ -238,24 +269,45 @@ export const CameraCaptureScreen: React.FC = () => {
         setCurrentCountdown(null);
       }
 
+      const shotIdx = currentShotIndex;
+      // Trigger EOS Utility Remote Shooting in parallel while instant low-res preview captures
+      api.triggerCameraShutter().catch(() => null);
       triggerFlash();
       soundService.playShutterSound();
 
-      const base64 = cameraAdapter.captureFrame(isMirrored);
-      setLatestShotPreview(base64);
+      const previewBase64 = cameraAdapter.captureFrame(isMirrored, {
+        maxWidth: 720,
+        quality: 0.72,
+        mimeType: 'image/jpeg'
+      });
+      setLatestShotPreview(previewBase64);
 
-      await addCapturedPhoto(currentShotIndex, base64);
+      await addCapturedPhoto(shotIdx, previewBase64, true);
+
+      const notice = t.cameraShotDoneToast.replace('{shot}', String(shotIdx));
+      setShotNotice(notice);
+      setTimeout(() => setShotNotice(null), 1800);
+
+      if (shotIdx >= totalShots || (capturedPhotos.length + 1) >= totalShots) {
+        finishCaptureFlow();
+      }
     } catch (err) {
       console.error('Error during manual shot:', err);
     } finally {
+      capturingLockRef.current = false;
       setIsCapturing(false);
       setCurrentCountdown(null);
     }
-  }, [isCapturing, isAllDone, capturedPhotos.length, totalShots, countdownSeconds, currentShotIndex, isMirrored, triggerFlash, addCapturedPhoto]);
+  }, [isCapturing, isAllDone, capturedPhotos.length, totalShots, countdownSeconds, currentShotIndex, isMirrored, triggerFlash, addCapturedPhoto, finishCaptureFlow, t]);
 
-  // Keyboard shortcut listener: Spacebar or Enter triggers shot
+  // Keyboard shortcut listener: Spacebar or Enter triggers shot (ignore typing in inputs)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+        return;
+      }
       if (e.code === 'Space' || e.key === ' ' || e.code === 'Enter') {
         e.preventDefault();
         triggerManualShot();
@@ -271,6 +323,7 @@ export const CameraCaptureScreen: React.FC = () => {
     const lastPhoto = capturedPhotos[capturedPhotos.length - 1];
     if (lastPhoto) {
       await retakeSingleShot(lastPhoto.id);
+      allDoneTriggeredRef.current = false;
       setIsAllDone(false);
       setLatestShotPreview(
         capturedPhotos.length > 1

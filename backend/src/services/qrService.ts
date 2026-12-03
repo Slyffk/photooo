@@ -141,6 +141,7 @@ class QrDownloadService {
       jpgPath: string;
       pngPath: string;
       gifPath?: string;
+      videoPath?: string;
       width: number;
       height: number;
       createdAt: string;
@@ -170,19 +171,24 @@ class QrDownloadService {
     // Increment download count
     db.prepare('UPDATE download_tokens SET download_count = download_count + 1 WHERE token = ?').run(token);
 
-    // Discover GIF file in session directory if available
+    // Discover MP4 / GIF file in session directory if available
     let gifPath: string | undefined = undefined;
+    let videoPath: string | undefined = undefined;
     try {
       const sessionDirs = getSessionDir(record.session_id);
       if (fs.existsSync(sessionDirs.final)) {
         const files = fs.readdirSync(sessionDirs.final);
+        const mp4File = files.find((f) => f.endsWith('.mp4'));
+        if (mp4File) {
+          videoPath = path.join(sessionDirs.final, mp4File);
+        }
         const gifFile = files.find((f) => f.endsWith('.gif'));
         if (gifFile) {
           gifPath = path.join(sessionDirs.final, gifFile);
         }
       }
     } catch (e) {
-      console.warn('Could not read GIF directory:', e);
+      console.warn('Could not read session final directory:', e);
     }
 
     return {
@@ -192,6 +198,7 @@ class QrDownloadService {
         jpgPath: record.final_jpg_path,
         pngPath: record.final_png_path,
         gifPath,
+        videoPath,
         width: record.width,
         height: record.height,
         createdAt: record.created_at

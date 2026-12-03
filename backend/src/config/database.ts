@@ -8,6 +8,7 @@ export function getDatabase(): DatabaseSync {
     dbInstance = new DatabaseSync(DATABASE_PATH);
     dbInstance.exec('PRAGMA foreign_keys = ON;');
     dbInstance.exec('PRAGMA journal_mode = WAL;');
+    dbInstance.exec('PRAGMA busy_timeout = 5000;');
   }
   return dbInstance;
 }

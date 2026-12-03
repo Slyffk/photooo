@@ -1,0 +1,153 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { LogOut, Camera, Receipt } from 'lucide-react';
+import { locales, type Lang } from './locales';
+import { queueApi } from './services/queueApi';
+import { PinGate } from './components/PinGate';
+import { CashierView } from './components/CashierView';
+import { BoothView } from './components/BoothView';
+import type { PricingConfig, QueueItem, QueueSummary, StaffRole, TemplateOption } from './types';
+
+export const App: React.FC = () => {
+  const [lang, setLang] = useState<Lang>('th');
+  const [pin, setPin] = useState<string>('');
+  const [role, setRole] = useState<StaffRole | null>(null);
+  const [pricing, setPricing] = useState<PricingConfig>({
+    firstSheetPrice: 50,
+    extraSheetPrice: 50,
+    followDiscount: 10
+  });
+  const [templates, setTemplates] = useState<TemplateOption[]>([]);
+  const [queues, setQueues] = useState<QueueItem[]>([]);
+  const [summary, setSummary] = useState<QueueSummary>({
+    waiting: 0,
+    shooting: 0,
+    completed: 0,
+    cancelled: 0,
+    totalAmount: 0
+  });
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshingRef = useRef(false);
+
+  const t = locales[lang];
+
+  const loadQueues = useCallback(async (activePin: string) => {
+    if (!activePin || refreshingRef.current) return;
+    refreshingRef.current = true;
+    setRefreshing(true);
+    try {
+      const res = await queueApi.listQueues(activePin);
+      setQueues(res.queues);
+      setSummary(res.summary);
+      setPricing(res.pricing);
+      setTemplates(res.templates);
+    } catch {
+      // Keep last synced snapshot if temporary 4G drop occurs
+    } finally {
+      refreshingRef.current = false;
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!pin || !role) return;
+    loadQueues(pin);
+    // Poll automatically only on Booth station to avoid hitting Apps Script rate limits while Cashier fills forms
+    if (role !== 'booth') return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadQueues(pin);
+      }
+    }, 8000);
+    return () => window.clearInterval(id);
+  }, [pin, role, loadQueues]);
+
+  const handleLogout = () => {
+    setPin('');
+    setRole(null);
+    setQueues([]);
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* Compact Header */}
+      <header className="bg-white border-b border-orange-200 px-4 py-3 sticky top-0 z-30">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center flex-shrink-0">
+              {role === 'booth' ? <Camera className="w-5 h-5" /> : <Receipt className="w-5 h-5" />}
+            </div>
+            <div className="min-w-0">
+              <div className="font-extrabold text-slate-900 text-base leading-tight truncate">
+                {t.appTitle}
+              </div>
+              <div className="text-xs font-bold text-brand-700 truncate">
+                {role === 'cashier'
+                  ? t.cashierRoleLabel
+                  : role === 'booth'
+                  ? t.boothRoleLabel
+                  : t.appSubtitle}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => setLang((l) => (l === 'th' ? 'en' : 'th'))}
+              className="min-h-[40px] px-3 rounded-xl bg-slate-100 text-slate-700 text-xs font-extrabold"
+            >
+              {lang === 'th' ? 'EN' : 'ไทย'}
+            </button>
+            {role && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="min-h-[40px] px-3 rounded-xl bg-rose-50 text-rose-700 text-xs font-extrabold flex items-center gap-1.5"
+              >
+                <LogOut className="w-4 h-4" />
+                <span className="hidden sm:inline">{t.logout}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {!role ? (
+        <PinGate
+          lang={lang}
+          onAuthenticated={(auth) => {
+            setPin(auth.pin);
+            setRole(auth.role);
+            setPricing(auth.pricing);
+            setTemplates(auth.templates);
+          }}
+        />
+      ) : role === 'cashier' ? (
+        <CashierView
+          lang={lang}
+          pin={pin}
+          pricing={pricing}
+          templates={templates}
+          queues={queues}
+          onQueueCreated={(item) => {
+            setQueues((prev) => [...prev, item]);
+            loadQueues(pin);
+          }}
+          onRefresh={() => loadQueues(pin)}
+          refreshing={refreshing}
+        />
+      ) : (
+        <BoothView
+          lang={lang}
+          pin={pin}
+          templates={templates}
+          queues={queues}
+          summary={summary}
+          onQueueUpdated={setQueues}
+          onRefresh={() => loadQueues(pin)}
+          refreshing={refreshing}
+        />
+      )}
+    </div>
+  );
+};

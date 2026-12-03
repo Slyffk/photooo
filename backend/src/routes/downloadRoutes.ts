@@ -76,7 +76,15 @@ downloadRouter.get('/:token/file/:type', (req, res, next) => {
     let contentType = 'image/png';
     let extension = 'png';
 
-    if (tLower === 'gif') {
+    if (tLower === 'mp4') {
+      if (!result.finalPhoto.videoPath || !fs.existsSync(result.finalPhoto.videoPath)) {
+        res.status(404).send('Live video not available for this session');
+        return;
+      }
+      filePath = result.finalPhoto.videoPath;
+      contentType = 'video/mp4';
+      extension = 'mp4';
+    } else if (tLower === 'gif') {
       if (!result.finalPhoto.gifPath || !fs.existsSync(result.finalPhoto.gifPath)) {
         res.status(404).send('GIF animation not available for this session');
         return;
@@ -97,7 +105,7 @@ downloadRouter.get('/:token/file/:type', (req, res, next) => {
 
     res.setHeader('Content-Type', contentType);
     res.setHeader('Content-Disposition', `${isDownload ? 'attachment' : 'inline'}; filename="${downloadFilename}"`);
-    fs.createReadStream(filePath).pipe(res);
+    res.sendFile(path.resolve(filePath));
   } catch (err) {
     next(err);
   }
@@ -137,7 +145,10 @@ downloadRouter.get('/:token', (req, res) => {
 
   const pngDownloadUrl = `/api/download/${encodeURIComponent(token)}/file/png`;
   const gifDownloadUrl = `/api/download/${encodeURIComponent(token)}/file/gif`;
-  const hasGif = !!(result.finalPhoto.gifPath && fs.existsSync(result.finalPhoto.gifPath));
+  const mp4DownloadUrl = `/api/download/${encodeURIComponent(token)}/file/mp4`;
+  const hasVideo = !!(result.finalPhoto.videoPath && fs.existsSync(result.finalPhoto.videoPath));
+  const hasGif = !hasVideo && !!(result.finalPhoto.gifPath && fs.existsSync(result.finalPhoto.gifPath));
+  const hasMotion = hasVideo || hasGif;
 
   res.send(`
     <!DOCTYPE html>
@@ -274,15 +285,16 @@ downloadRouter.get('/:token', (req, res) => {
           style="height: 44px; width: auto; display: block; margin: 0 auto 16px;"
         />
 
-        ${hasGif ? `
+        ${hasMotion ? `
         <div class="tab-bar">
-          <button class="tab-btn active" onclick="switchTab('photo')">รูปถ่าย (Photo)</button>
-          <button class="tab-btn" onclick="switchTab('gif')">ภาพเคลื่อนไหว (GIF)</button>
+          <button class="tab-btn active" onclick="switchTab('photo')">รูปถ่าย (PNG)</button>
+          <button class="tab-btn" onclick="switchTab('motion')">${hasVideo ? 'วิดีโอ (MP4)' : 'ภาพเคลื่อนไหว (GIF)'}</button>
         </div>
         ` : ''}
 
         <div class="preview-wrapper">
           <img id="main-preview" class="preview-img" src="${pngDownloadUrl}" alt="iSchool MobiLib Photo">
+          ${hasVideo ? `<video id="video-preview" class="preview-img" style="display:none;" src="${mp4DownloadUrl}" autoplay loop muted playsinline></video>` : ''}
         </div>
 
         <div class="actions">
@@ -291,7 +303,12 @@ downloadRouter.get('/:token', (req, res) => {
             ดาวน์โหลดรูปภาพ (PNG ไม่ลดคุณภาพ)
           </a>
 
-          ${hasGif ? `
+          ${hasVideo ? `
+          <a href="${mp4DownloadUrl}?download=1" download class="btn btn-gif">
+            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            ดาวน์โหลดวิดีโอ Live (MP4)
+          </a>
+          ` : hasGif ? `
           <a href="${gifDownloadUrl}?download=1" download class="btn btn-gif">
             <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
             ดาวน์โหลดภาพเคลื่อนไหว (Boomerang GIF)
@@ -308,14 +325,23 @@ downloadRouter.get('/:token', (req, res) => {
       <script>
         function switchTab(type) {
           const preview = document.getElementById('main-preview');
+          const videoPreview = document.getElementById('video-preview');
           const btns = document.querySelectorAll('.tab-btn');
           btns.forEach(b => b.classList.remove('active'));
 
-          if (type === 'gif') {
+          if (type === 'motion') {
             btns[1].classList.add('active');
-            preview.src = '${gifDownloadUrl}';
+            if (${hasVideo ? 'true' : 'false'} && videoPreview) {
+              preview.style.display = 'none';
+              videoPreview.style.display = 'block';
+              videoPreview.play().catch(function() {});
+            } else {
+              preview.src = '${gifDownloadUrl}';
+            }
           } else {
             btns[0].classList.add('active');
+            if (videoPreview) videoPreview.style.display = 'none';
+            preview.style.display = 'block';
             preview.src = '${pngDownloadUrl}';
           }
         }

@@ -38,6 +38,8 @@ export interface PrintJobResult {
 }
 
 class WindowsPrinterService {
+  private printQueue: Promise<void> = Promise.resolve();
+
   /**
    * Discover installed Windows printers via Registry and PowerShell
    */
@@ -131,12 +133,13 @@ class WindowsPrinterService {
     const paperSize = request.paperSize || '4x6';
     const orientation = request.orientation || 'portrait';
 
-    // 1. Guard against duplicate rapid print clicks for the same session & photo within 15 seconds
+    // 1. Guard against accidental double-taps for the same photo within 3 seconds while allowing continuous reprints
+    const recentCutoff = new Date(Date.now() - 3000).toISOString();
     const recentJob = db.prepare(`
       SELECT id, status, submitted_at FROM print_jobs 
-      WHERE session_id = ? AND final_photo_id = ? AND (status = 'submitted' OR status = 'printing')
+      WHERE session_id = ? AND final_photo_id = ? AND submitted_at >= ?
       ORDER BY id DESC LIMIT 1
-    `).get(request.sessionId, request.finalPhotoId) as { id: number; status: string; submitted_at: string } | undefined;
+    `).get(request.sessionId, request.finalPhotoId, recentCutoff) as { id: number; status: string; submitted_at: string } | undefined;
 
     if (recentJob) {
       return {
@@ -178,8 +181,9 @@ class WindowsPrinterService {
       copies
     });
 
-    // 4. Execute printing asynchronously and track transition
-    this.executeWindowsPrint(jobId, request.filePath, printerName, copies, orientation)
+    // 4. Queue printing serially so multi-sheet jobs never collide on Windows spooler
+    this.printQueue = this.printQueue
+      .then(() => this.executeWindowsPrint(jobId, request.filePath, printerName, copies, orientation))
       .catch((err) => {
         console.error(`Print execution error for job ${jobId}:`, err);
       });
@@ -228,11 +232,7 @@ class WindowsPrinterService {
 
       const cmd = `powershell -NoProfile -ExecutionPolicy Bypass -File "${scriptPath}" -FilePath "${cleanPath}" -PrinterName "${cleanPrinter}" -Copies ${copies}`;
 
-      try {
-        await execPromise(cmd, { timeout: 30000 });
-      } catch (err: any) {
-        console.error(`Print command error: ${err.message || 'spooled'}`);
-      }
+      await execPromise(cmd, { timeout: 120000 });
 
       // Mark completed
       const completedAt = new Date().toISOString();
@@ -250,7 +250,8 @@ class WindowsPrinterService {
         completedAt
       });
     } catch (err: any) {
-      const errorMsg = err?.message || 'Printer error occurred';
+      const errorMsg = err?.stderr?.trim() || err?.message || 'Printer error occurred';
+      const job = db.prepare('SELECT session_id FROM print_jobs WHERE id = ?').get(jobId) as { session_id: string } | undefined;
       db.prepare(`
         UPDATE print_jobs 
         SET status = 'failed', error_message = ? 
@@ -259,6 +260,7 @@ class WindowsPrinterService {
 
       broadcastEvent('printer_error', {
         jobId,
+        sessionId: job?.session_id,
         printerName,
         status: 'failed',
         error: errorMsg

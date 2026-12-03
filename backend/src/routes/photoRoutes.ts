@@ -2,10 +2,12 @@ import { Router } from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import sharp from 'sharp';
+import multer from 'multer';
 import { getDatabase } from '../config/database.js';
 import { getSessionDir, STORAGE_ROOT } from '../config/paths.js';
 import { broadcastEvent } from '../services/websocketService.js';
 import { generateSessionGif } from '../services/gifService.js';
+import { PREVIEW_PENDING_FILENAME } from '../services/hotfolderService.js';
 import { printerService } from '../services/printerService.js';
 import {
   composePhoto,
@@ -21,10 +23,45 @@ import {
 
 export const photoRouter = Router();
 
-// POST /api/photos/upload - Save captured photo to session storage
+const clipUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024 }
+});
+
+// POST /api/photos/upload-clip - Save short live WebM clip per shot for Haru-style MP4 composition
+photoRouter.post('/upload-clip', clipUpload.single('clip'), (req, res, next) => {
+  try {
+    const { sessionId, shotIndex } = req.body;
+    if (!req.file || !sessionId || shotIndex === undefined) {
+      res.status(400).json({ success: false, message: 'clip, sessionId, and shotIndex are required' });
+      return;
+    }
+
+    const idxNum = parseInt(String(shotIndex), 10);
+    if (!Number.isFinite(idxNum) || idxNum < 0) {
+      res.status(400).json({ success: false, message: 'Invalid shotIndex' });
+      return;
+    }
+
+    const sessionDirs = getSessionDir(String(sessionId));
+    const clipsDir = path.join(sessionDirs.root, 'clips');
+    if (!fs.existsSync(clipsDir)) {
+      fs.mkdirSync(clipsDir, { recursive: true });
+    }
+
+    const clipPath = path.join(clipsDir, `clip_shot_${idxNum}.webm`);
+    fs.writeFileSync(clipPath, req.file.buffer);
+
+    res.status(201).json({ success: true, data: { shotIndex: idxNum, bytes: req.file.size } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/photos/upload - Save captured photo (or fast preview awaiting camera upgrade)
 photoRouter.post('/upload', async (req, res, next) => {
   try {
-    const { sessionId, shotIndex, imageBase64, width = 1920, height = 1080 } = req.body;
+    const { sessionId, shotIndex, imageBase64, width = 1920, height = 1080, isPreview = false } = req.body;
 
     if (!sessionId || imageBase64 === undefined || shotIndex === undefined) {
       res.status(400).json({ success: false, message: 'Missing sessionId, shotIndex or imageBase64' });
@@ -34,18 +71,19 @@ photoRouter.post('/upload', async (req, res, next) => {
     const sessionDirs = getSessionDir(sessionId);
     const timestamp = Date.now();
     const isPng = /^data:image\/png;base64,/i.test(imageBase64);
+    const isJpeg = /^data:image\/jpe?g;base64,/i.test(imageBase64);
     const base64Data = imageBase64.replace(/^data:image\/\w+;base64,/, '');
     const buffer = Buffer.from(base64Data, 'base64');
 
-    const filename = `shot_${shotIndex}_${timestamp}.png`;
+    const filename = `shot_${shotIndex}_${timestamp}.${isJpeg && !isPng ? 'jpg' : 'png'}`;
     const filePath = path.join(sessionDirs.captured, filename);
 
     const meta = await sharp(buffer).metadata();
     const actualWidth = meta.width || width;
     const actualHeight = meta.height || height;
 
-    // Write raw PNG buffer directly without re-encoding when PNG; otherwise store lossless compressed PNG
-    if (isPng) {
+    // Write matching PNG/JPEG bytes directly to avoid slow encode on fast preview shots
+    if (isPng || (isPreview && isJpeg)) {
       fs.writeFileSync(filePath, buffer);
     } else {
       await sharp(buffer).png({ compressionLevel: 6 }).toFile(filePath);
@@ -53,22 +91,24 @@ photoRouter.post('/upload', async (req, res, next) => {
 
     const db = getDatabase();
     const now = new Date().toISOString();
+    const originalFilename = isPreview ? PREVIEW_PENDING_FILENAME : filename;
 
     const insertRes = db.prepare(`
       INSERT INTO captured_photos (session_id, shot_index, file_path, original_filename, width, height, is_selected, sort_order, created_at)
       VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
-    `).run(sessionId, shotIndex, filePath, filename, actualWidth, actualHeight, shotIndex, now);
+    `).run(sessionId, shotIndex, filePath, originalFilename, actualWidth, actualHeight, shotIndex, now);
 
     const photoId = Number(insertRes.lastInsertRowid);
     const savedPhoto = db.prepare('SELECT * FROM captured_photos WHERE id = ?').get(photoId);
 
-    // Broadcast photo captured event
-    broadcastEvent('photo_captured', {
-      sessionId,
-      photoId,
-      shotIndex,
-      filePath: `/storage/sessions/${sessionId}/captured/${filename}`
-    });
+    if (!isPreview) {
+      broadcastEvent('photo_captured', {
+        sessionId,
+        photoId,
+        shotIndex,
+        filePath: `/storage/sessions/${sessionId}/captured/${filename}`
+      });
+    }
 
     res.status(201).json({
       success: true,
@@ -170,10 +210,10 @@ photoRouter.post('/compose', async (req, res, next) => {
 
     const db = getDatabase();
     const photos = db.prepare(`
-      SELECT id, file_path FROM captured_photos 
+      SELECT id, file_path, shot_index FROM captured_photos 
       WHERE session_id = ? AND is_selected = 1
       ORDER BY sort_order ASC, shot_index ASC
-    `).all(sessionId) as Array<{ id: number; file_path: string }>;
+    `).all(sessionId) as Array<{ id: number; file_path: string; shot_index: number }>;
 
     if (photos.length === 0) {
       res.status(400).json({ success: false, message: 'No captured photos found for this session' });
@@ -203,79 +243,71 @@ photoRouter.post('/compose', async (req, res, next) => {
       editOptions: editOptions as PhotoEditOptions
     }));
 
-    let result;
-    if (template && template.photo_slots_json) {
-      let slots: PhotoSlot[] = [];
-      try {
-        slots = JSON.parse(template.photo_slots_json);
-      } catch {
-        slots = [];
-      }
-
-      // Apply customer's custom slot assignments if provided
-      if (slotAssignments) {
-        slots = slots.map((s, idx) => {
-          let assignedIdx = s.shotIndex;
-          if (Array.isArray(slotAssignments) && slotAssignments[idx] !== undefined) {
-            assignedIdx = slotAssignments[idx];
-          } else if (typeof slotAssignments === 'object' && slotAssignments[idx] !== undefined) {
-            assignedIdx = slotAssignments[idx];
+    const composePromise = (template && template.photo_slots_json)
+      ? (() => {
+          let slots: PhotoSlot[] = [];
+          try {
+            slots = JSON.parse(template.photo_slots_json);
+          } catch {
+            slots = [];
           }
-          return { ...s, shotIndex: assignedIdx };
-        });
-      }
 
-      let overlayPath: string | undefined = undefined;
-      if (template.overlay_url) {
-        const rel = template.overlay_url.replace(/^\/storage\//, '');
-        overlayPath = path.join(STORAGE_ROOT, rel);
-      }
+          if (slotAssignments) {
+            slots = slots.map((s, idx) => {
+              let assignedIdx = s.shotIndex;
+              if (Array.isArray(slotAssignments) && slotAssignments[idx] !== undefined) {
+                assignedIdx = slotAssignments[idx];
+              } else if (typeof slotAssignments === 'object' && slotAssignments[idx] !== undefined) {
+                assignedIdx = slotAssignments[idx];
+              }
+              return { ...s, shotIndex: assignedIdx };
+            });
+          }
 
-      result = await composePhoto({
-        sessionId,
-        templateId: template.id,
-        mode,
-        canvasWidth: template.canvas_width || 726,
-        canvasHeight: template.canvas_height || 1024,
-        bgColor: template.bg_color || '#FFFFFF',
-        borderColor: template.border_color || 'transparent',
-        borderWidth: 0,
-        slots,
-        photos: photosWithEdits,
-        brandText: template.overlay_url ? '' : brandText,
-        dateText: template.overlay_url ? '' : undefined,
-        stickers: stickers as StickerOverlay[],
-        textOverlays: textOverlays as TextOverlay[],
-        overlayImagePath: overlayPath,
-        dpi: 300
-      });
-    } else {
-      // Use specialized default mode compositions
-      if (mode === 'single') {
-        result = await composeSinglePhoto(sessionId, photosWithEdits[0], '#FAF9F6', brandText);
-      } else if (mode === 'collage') {
-        result = await composeCollage(sessionId, photosWithEdits, '#FAF9F6', brandText);
-      } else if (mode === 'group') {
-        result = await composeGroupPhoto(sessionId, photosWithEdits, '#FAF9F6', brandText);
-      } else {
-        // default vertical photo strip
-        result = await composePhotoStrip(sessionId, photosWithEdits, 'vertical', '#FAF9F6', brandText);
-      }
-    }
+          let overlayImagePath: string | undefined = undefined;
+          if (template.overlay_url) {
+            const rel = template.overlay_url.replace(/^\/storage\//, '');
+            overlayImagePath = path.join(STORAGE_ROOT, rel);
+          }
 
-    // Generate Animated Boomerang GIF in background
-    let gifFilename = '';
-    let gifUrl = '';
-    try {
-      const gifRes = await generateSessionGif(
-        sessionId,
-        photos.map((p) => p.file_path)
-      );
-      gifFilename = gifRes.filename;
-      gifUrl = `/storage/sessions/${sessionId}/final/${gifFilename}`;
-    } catch (e) {
+          return composePhoto({
+            sessionId,
+            templateId: template.id,
+            mode,
+            canvasWidth: template.canvas_width || 726,
+            canvasHeight: template.canvas_height || 1024,
+            bgColor: template.bg_color || '#FFFFFF',
+            borderColor: template.border_color || 'transparent',
+            borderWidth: 0,
+            slots,
+            photos: photosWithEdits,
+            brandText: template.overlay_url ? '' : brandText,
+            dateText: template.overlay_url ? '' : undefined,
+            stickers: stickers as StickerOverlay[],
+            textOverlays: textOverlays as TextOverlay[],
+            overlayImagePath,
+            dpi: 300
+          });
+        })()
+      : mode === 'single'
+      ? composeSinglePhoto(sessionId, photosWithEdits[0], '#FAF9F6', brandText)
+      : mode === 'collage'
+      ? composeCollage(sessionId, photosWithEdits, '#FAF9F6', brandText)
+      : mode === 'group'
+      ? composeGroupPhoto(sessionId, photosWithEdits, '#FAF9F6', brandText)
+      : composePhotoStrip(sessionId, photosWithEdits, 'vertical', '#FAF9F6', brandText);
+
+    // Run final PNG composition and Boomerang GIF generation concurrently
+    const gifPromise = generateSessionGif(
+      sessionId,
+      photos.map((p) => p.file_path)
+    ).catch((e) => {
       console.warn('GIF generation warning:', e);
-    }
+      return null;
+    });
+
+    const [result, gifRes] = await Promise.all([composePromise, gifPromise]);
+    const gifUrl = gifRes ? `/storage/sessions/${sessionId}/final/${gifRes.filename}` : '';
 
     const now = new Date().toISOString();
 
@@ -287,6 +319,13 @@ photoRouter.post('/compose', async (req, res, next) => {
 
     const finalPhotoId = Number(insertRes.lastInsertRowid);
     const record = db.prepare('SELECT * FROM final_photos WHERE id = ?').get(finalPhotoId) as any;
+
+    // Close session against stray post-compose hotfolder captures
+    db.prepare(`
+      UPDATE sessions
+      SET status = 'completed', completed_at = COALESCE(completed_at, ?), updated_at = ?
+      WHERE id = ?
+    `).run(now, now, sessionId);
 
     // Auto-Print dispatch if enabled
     let printJobId: number | null = null;
@@ -350,10 +389,15 @@ photoRouter.get('/final/:sessionId', (req, res, next) => {
     }
 
     let gifUrl: string | undefined = undefined;
+    let videoUrl: string | undefined = undefined;
     try {
       const sessionDirs = getSessionDir(finalPhoto.session_id);
       if (fs.existsSync(sessionDirs.final)) {
         const files = fs.readdirSync(sessionDirs.final);
+        const mp4File = files.find((f) => f.endsWith('.mp4'));
+        if (mp4File) {
+          videoUrl = `/storage/sessions/${finalPhoto.session_id}/final/${mp4File}`;
+        }
         const gifFile = files.find((f) => f.endsWith('.gif'));
         if (gifFile) {
           gifUrl = `/storage/sessions/${finalPhoto.session_id}/final/${gifFile}`;
@@ -368,7 +412,8 @@ photoRouter.get('/final/:sessionId', (req, res, next) => {
         jpgUrl: `/storage/sessions/${finalPhoto.session_id}/final/${path.basename(finalPhoto.final_jpg_path)}`,
         pngUrl: `/storage/sessions/${finalPhoto.session_id}/final/${path.basename(finalPhoto.final_png_path)}`,
         thumbnailUrl: `/storage/sessions/${finalPhoto.session_id}/final/${path.basename(finalPhoto.thumbnail_path)}`,
-        gifUrl
+        gifUrl,
+        videoUrl
       }
     });
   } catch (err) {

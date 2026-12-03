@@ -25,7 +25,7 @@ const WINTER_FLAKES = Array.from({ length: 16 }, (_, i) => ({
 }));
 
 const KioskApp: React.FC = () => {
-  const { screen, error, setError, template, finalPhoto, capturedPhotos, isLoading } = useKiosk();
+  const { screen, error, setError, template, finalPhoto, capturedPhotos, isLoading, syncProgress, skipCameraSync, composeFinalPhoto } = useKiosk();
   const { language, t } = useLanguage();
   const { theme } = useTheme();
 
@@ -46,6 +46,7 @@ const KioskApp: React.FC = () => {
       capturedPhotoUrls: photoUrls,
       finalPhotoJpgUrl: finalPhoto?.jpgUrl,
       finalPhotoGifUrl: finalPhoto?.gifUrl,
+      finalPhotoVideoUrl: finalPhoto?.videoUrl,
       isComposing: isLoading && screen === 'CAMERA',
       countdown: null,
       flash: false,
@@ -93,12 +94,22 @@ const KioskApp: React.FC = () => {
             <AlertCircle className="w-5 h-5 text-rose-600 flex-shrink-0" />
             <span>{error}</span>
           </div>
-          <button
-            onClick={() => setError(null)}
-            className="p-1 rounded-lg hover:bg-rose-100 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            {screen === 'CAMERA' && capturedPhotos.length > 0 && !isLoading && (
+              <button
+                onClick={() => composeFinalPhoto()}
+                className="px-3 py-1 rounded-lg bg-rose-600 text-white hover:bg-rose-700 cursor-pointer"
+              >
+                {t.retryCompose}
+              </button>
+            )}
+            <button
+              onClick={() => setError(null)}
+              className="p-1 rounded-lg hover:bg-rose-100 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -116,7 +127,21 @@ const KioskApp: React.FC = () => {
         {isLoading && screen === 'CAMERA' && (
           <div className="absolute inset-0 z-40 bg-white/95 flex flex-col items-center justify-center gap-4 animate-pop">
             <div className="w-16 h-16 rounded-full border-4 border-ischool-200 border-t-ischool-600 animate-spin" />
-            <p className="text-xl font-black text-neutral-900">{t.loading}</p>
+            <p className="text-xl font-black text-neutral-900">
+              {syncProgress
+                ? t.cameraSyncingFullRes
+                    .replace('{synced}', String(syncProgress.synced))
+                    .replace('{total}', String(syncProgress.total))
+                : t.loading}
+            </p>
+            {syncProgress && (
+              <button
+                onClick={skipCameraSync}
+                className="px-4 py-2 rounded-xl border border-neutral-300 bg-white text-neutral-700 hover:text-neutral-900 text-sm font-bold cursor-pointer active:scale-95"
+              >
+                {t.cameraUsePreviewNow}
+              </button>
+            )}
           </div>
         )}
       </main>

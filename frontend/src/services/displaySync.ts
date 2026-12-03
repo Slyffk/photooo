@@ -14,6 +14,7 @@ export interface DisplaySyncState {
   capturedPhotoUrls?: string[];
   finalPhotoJpgUrl?: string;
   finalPhotoGifUrl?: string;
+  finalPhotoVideoUrl?: string;
   qrDataUrl?: string;
   isComposing?: boolean;
   mirror?: boolean;

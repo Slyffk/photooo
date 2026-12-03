@@ -7,6 +7,9 @@ class TunnelService {
   private process: ChildProcess | null = null;
   private currentUrl: string = '';
   private isStarting: boolean = false;
+  private shouldReconnect: boolean = false;
+  private reconnectTimer: NodeJS.Timeout | null = null;
+  private lastPort: number = 5000;
 
   private getCloudflaredPath(): string {
     const projectRoot = path.resolve(__dirname, '../../..');
@@ -36,6 +39,13 @@ class TunnelService {
   }
 
   public startTunnel(port: number = 5000): Promise<string> {
+    this.lastPort = port;
+    this.shouldReconnect = true;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+
     if (this.currentUrl && this.process) {
       return Promise.resolve(this.currentUrl);
     }
@@ -90,6 +100,15 @@ class TunnelService {
           this.process = null;
           this.isStarting = false;
           this.updateDatabaseSetting('');
+          if (this.shouldReconnect && !this.reconnectTimer) {
+            this.reconnectTimer = setTimeout(() => {
+              this.reconnectTimer = null;
+              if (this.shouldReconnect) {
+                console.log('[TunnelService] Reconnecting Cloudflare Tunnel...');
+                this.startTunnel(this.lastPort).catch(() => {});
+              }
+            }, 4000);
+          }
         });
 
         this.process.on('error', (err) => {
@@ -117,6 +136,11 @@ class TunnelService {
   }
 
   public stopTunnel() {
+    this.shouldReconnect = false;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     if (this.process) {
       try {
         this.process.kill('SIGTERM');

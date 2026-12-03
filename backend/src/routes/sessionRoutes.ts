@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { getDatabase } from '../config/database.js';
 import { getSessionDir } from '../config/paths.js';
 import { broadcastEvent } from '../services/websocketService.js';
+import { clearHotfolderStaleFiles } from '../services/hotfolderService.js';
 
 export const sessionRouter = Router();
 
@@ -15,6 +16,8 @@ sessionRouter.post('/', (req, res, next) => {
     const { mode = 'strip', language = 'th', photoCount = 4 } = req.body;
     const now = new Date().toISOString();
 
+    // Discard stray pre-session files so previous tests never bleed into this customer's shots
+    clearHotfolderStaleFiles();
     // Ensure session storage directories exist
     getSessionDir(sessionId);
 
@@ -135,7 +138,7 @@ sessionRouter.post('/:id/reset', (req, res, next) => {
     const db = getDatabase();
     const now = new Date().toISOString();
 
-    db.prepare(`UPDATE sessions SET status = 'cancelled', updated_at = ? WHERE id = ?`).run(now, req.params.id);
+    db.prepare(`UPDATE sessions SET status = 'cancelled', updated_at = ? WHERE id = ? AND status != 'completed'`).run(now, req.params.id);
     db.prepare(`UPDATE kiosks SET active_session_id = NULL, last_heartbeat = ? WHERE active_session_id = ?`).run(now, req.params.id);
 
     res.json({ success: true, message: 'Session reset successfully' });
