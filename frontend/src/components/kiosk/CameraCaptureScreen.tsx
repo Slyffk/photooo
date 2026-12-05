@@ -1,7 +1,8 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { Camera, RefreshCw, Volume2, VolumeX, Sparkles, AlertCircle, CheckCircle2, RotateCcw, FlipHorizontal2 } from 'lucide-react';
+import { Camera, RefreshCw, Volume2, VolumeX, Sparkles, AlertCircle, CheckCircle2, RotateCcw, FlipHorizontal2, Loader2 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
-import { useKiosk } from '../../context/KioskContext';
+import { useKiosk, PREVIEW_PENDING_FILENAME } from '../../context/KioskContext';
+import type { CapturedPhoto } from '../../types';
 import { TouchButton } from '../common/TouchButton';
 import {
   cameraAdapter,
@@ -12,6 +13,93 @@ import { api } from '../../services/api';
 import { soundService } from '../../services/audioService';
 import { wsClient } from '../../services/websocket';
 import { displaySync } from '../../services/displaySync';
+
+function getFullResPhotoUrl(photo: CapturedPhoto): string {
+  if (photo.file_path?.startsWith('/storage/')) return photo.file_path;
+  if (photo.file_path && photo.session_id) {
+    const filename = photo.file_path.split(/[\\/]/).pop();
+    if (filename) return `/storage/sessions/${photo.session_id}/captured/${filename}`;
+  }
+  return photo.dataUrl || '';
+}
+
+interface FullResTemplateSlotProps {
+  slot: any;
+  shotIdx: number;
+  photo?: CapturedPhoto;
+  isCurrent: boolean;
+  canvasWidth: number;
+  canvasHeight: number;
+}
+
+const FullResTemplateSlot: React.FC<FullResTemplateSlotProps> = ({
+  slot,
+  shotIdx,
+  photo,
+  isCurrent,
+  canvasWidth,
+  canvasHeight,
+}) => {
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+
+  const isPendingCamera = !!photo && photo.original_filename === PREVIEW_PENDING_FILENAME;
+  const fullResUrl = photo && !isPendingCamera ? getFullResPhotoUrl(photo) : '';
+  const displayUrl = failedUrl === fullResUrl ? (photo?.dataUrl || '') : fullResUrl;
+  const isDownloadingFullRes = !!displayUrl && loadedUrl !== displayUrl && failedUrl !== fullResUrl;
+  const showSpinner = isPendingCamera || isDownloadingFullRes;
+
+  return (
+    <div
+      className={`absolute overflow-hidden flex items-center justify-center transition-colors ${
+        isCurrent && !photo
+          ? 'ring-2 ring-ischool-500 bg-ischool-500/25'
+          : 'bg-neutral-900/75'
+      }`}
+      style={{
+        left: `${(slot.x / canvasWidth) * 100}%`,
+        top: `${(slot.y / canvasHeight) * 100}%`,
+        width: `${(slot.width / canvasWidth) * 100}%`,
+        height: `${(slot.height / canvasHeight) * 100}%`,
+        borderRadius: slot.radius ? `${slot.radius * 0.25}px` : 0,
+      }}
+    >
+      {photo ? (
+        <>
+          {isPendingCamera ? (
+            photo.dataUrl ? (
+              <img
+                src={photo.dataUrl}
+                alt={`Shot ${shotIdx + 1} preview`}
+                className="w-full h-full object-cover opacity-35"
+              />
+            ) : null
+          ) : (
+            displayUrl && (
+              <img
+                src={displayUrl}
+                alt={`Shot ${shotIdx + 1}`}
+                onLoad={() => setLoadedUrl(displayUrl)}
+                onError={() => setFailedUrl(fullResUrl)}
+                className="w-full h-full object-cover"
+              />
+            )
+          )}
+
+          {showSpinner && (
+            <div className="absolute inset-0 flex items-center justify-center bg-black/45">
+              <Loader2 className="w-5 h-5 text-white animate-spin" />
+            </div>
+          )}
+        </>
+      ) : (
+        <span className="text-[11px] font-black text-white/80">
+          {shotIdx + 1}
+        </span>
+      )}
+    </div>
+  );
+};
 
 export const CameraCaptureScreen: React.FC = () => {
   const { t } = useLanguage();
@@ -34,6 +122,9 @@ export const CameraCaptureScreen: React.FC = () => {
   const [latestShotPreview, setLatestShotPreview] = useState<string | null>(null);
   const [shotNotice, setShotNotice] = useState<string | null>(null);
   const [isAllDone, setIsAllDone] = useState<boolean>(false);
+  const [isRetaking, setIsRetaking] = useState<boolean>(false);
+  const templateBoxWrapRef = useRef<HTMLDivElement>(null);
+  const [templateBoxSize, setTemplateBoxSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
 
   // Parse template slots to derive exact slot aspect ratio and overlay position
   const templateSlots = React.useMemo(() => {
@@ -100,6 +191,29 @@ export const CameraCaptureScreen: React.FC = () => {
 
   const canvasWidth = template?.canvas_width || 726;
   const canvasHeight = template?.canvas_height || 1024;
+
+  // Measure left template preview wrapper so rendered template always keeps exact natural aspect ratio
+  useEffect(() => {
+    const el = templateBoxWrapRef.current;
+    if (!el) return;
+
+    const updateSize = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w > 0 && h > 0) {
+        const scale = Math.min(w / canvasWidth, h / canvasHeight);
+        setTemplateBoxSize({
+          width: Math.floor(canvasWidth * scale),
+          height: Math.floor(canvasHeight * scale),
+        });
+      }
+    };
+
+    updateSize();
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [canvasWidth, canvasHeight, template?.id]);
 
   // Frame padding around the slot to show the template's cute border / decorations
   const pad = 24;
@@ -219,14 +333,15 @@ export const CameraCaptureScreen: React.FC = () => {
   }, []);
 
   const finishCaptureFlow = useCallback(() => {
-    if (allDoneTriggeredRef.current) return;
+    if (allDoneTriggeredRef.current || capturedPhotos.length < totalShots) return;
     allDoneTriggeredRef.current = true;
     setIsAllDone(true);
-    setTimeout(() => {
-      cameraAdapter.stopStream();
-      composeFinalPhoto();
-    }, 800);
-  }, [composeFinalPhoto]);
+    cameraAdapter.stopStream();
+    composeFinalPhoto();
+  }, [composeFinalPhoto, capturedPhotos.length, totalShots]);
+
+  const lastCapturedPhoto = capturedPhotos.length > 0 ? capturedPhotos[capturedPhotos.length - 1] : null;
+  const isAwaitingConfirm = capturedPhotos.length >= totalShots && !isAllDone;
 
   // Listen for WebSocket photo_captured event (physical camera direct shot)
   useEffect(() => {
@@ -243,18 +358,14 @@ export const CameraCaptureScreen: React.FC = () => {
       const notice = t.cameraShotDoneToast.replace('{shot}', String(payload.shotIndex));
       setShotNotice(notice);
       setTimeout(() => setShotNotice(null), 2500);
-
-      if (payload.shotIndex >= totalShots || (capturedPhotos.length + 1) >= totalShots) {
-        finishCaptureFlow();
-      }
     });
 
     return () => unsub();
-  }, [session, totalShots, capturedPhotos.length, triggerFlash, finishCaptureFlow, t]);
+  }, [session, triggerFlash, t]);
 
   // Manual Trigger (Spacebar, Enter, or Touchscreen Shutter Button)
   const triggerManualShot = useCallback(async () => {
-    if (capturingLockRef.current || isCapturing || isAllDone || allDoneTriggeredRef.current || capturedPhotos.length >= totalShots) return;
+    if (capturingLockRef.current || isCapturing || isRetaking || isAllDone || allDoneTriggeredRef.current || capturedPhotos.length >= totalShots) return;
     capturingLockRef.current = true;
     setIsCapturing(true);
 
@@ -287,10 +398,6 @@ export const CameraCaptureScreen: React.FC = () => {
       const notice = t.cameraShotDoneToast.replace('{shot}', String(shotIdx));
       setShotNotice(notice);
       setTimeout(() => setShotNotice(null), 1800);
-
-      if (shotIdx >= totalShots || (capturedPhotos.length + 1) >= totalShots) {
-        finishCaptureFlow();
-      }
     } catch (err) {
       console.error('Error during manual shot:', err);
     } finally {
@@ -298,7 +405,7 @@ export const CameraCaptureScreen: React.FC = () => {
       setIsCapturing(false);
       setCurrentCountdown(null);
     }
-  }, [isCapturing, isAllDone, capturedPhotos.length, totalShots, countdownSeconds, currentShotIndex, isMirrored, triggerFlash, addCapturedPhoto, finishCaptureFlow, t]);
+  }, [isCapturing, isRetaking, isAllDone, capturedPhotos.length, totalShots, countdownSeconds, currentShotIndex, isMirrored, triggerFlash, addCapturedPhoto, t]);
 
   // Keyboard shortcut listener: Spacebar or Enter triggers shot (ignore typing in inputs)
   useEffect(() => {
@@ -319,22 +426,27 @@ export const CameraCaptureScreen: React.FC = () => {
 
   // Retake previous shot
   const handleRetakeLast = async () => {
-    if (capturedPhotos.length === 0 || isCapturing) return;
+    if (capturedPhotos.length === 0 || isCapturing || isRetaking) return;
     const lastPhoto = capturedPhotos[capturedPhotos.length - 1];
     if (lastPhoto) {
-      await retakeSingleShot(lastPhoto.id);
-      allDoneTriggeredRef.current = false;
-      setIsAllDone(false);
-      setLatestShotPreview(
-        capturedPhotos.length > 1
-          ? capturedPhotos[capturedPhotos.length - 2].dataUrl || capturedPhotos[capturedPhotos.length - 2].file_path
-          : null
-      );
+      setIsRetaking(true);
+      try {
+        await retakeSingleShot(lastPhoto.id);
+        allDoneTriggeredRef.current = false;
+        setIsAllDone(false);
+        setLatestShotPreview(
+          capturedPhotos.length > 1
+            ? capturedPhotos[capturedPhotos.length - 2].dataUrl || capturedPhotos[capturedPhotos.length - 2].file_path
+            : null
+        );
+      } finally {
+        setIsRetaking(false);
+      }
     }
   };
 
   return (
-    <div className="relative flex-1 flex flex-col min-h-0 justify-between px-6 py-2 max-w-7xl mx-auto w-full select-none">
+    <div className="relative flex-1 flex flex-col min-h-0 justify-between px-6 py-2 max-w-[1520px] mx-auto w-full select-none">
       {/* Full screen Flash overlay */}
       {flashActive && (
         <div className="fixed inset-0 bg-white z-50 pointer-events-none animate-flash" />
@@ -347,8 +459,8 @@ export const CameraCaptureScreen: React.FC = () => {
           <div className="paper-card flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-2xl border border-neutral-200">
             {Array.from({ length: totalShots }).map((_, idx) => {
               const shotNum = idx + 1;
-              const isCaptured = shotNum < currentShotIndex;
-              const isCurrent = shotNum === currentShotIndex;
+              const isCaptured = capturedPhotos.some((p) => p.shot_index === shotNum);
+              const isCurrent = !isCaptured && shotNum === currentShotIndex;
 
               return (
                 <div
@@ -450,9 +562,71 @@ export const CameraCaptureScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* Main Viewfinder Frame Container */}
-      <div className="relative flex-1 min-h-0 w-full flex items-center justify-center p-2 overflow-hidden bg-neutral-950/20 rounded-3xl border border-cream-200">
-        {/* Focused Active Slot Viewfinder Box with Live Frame Overlay */}
+      {/* Middle Row: Outside Left Full-Res Template Preview + Main Viewfinder Frame */}
+      <div className="flex-1 min-h-0 w-full flex items-stretch gap-5">
+        {/* Left-Side Full-Res Camera Photo Template Preview (outside viewfinder box, exact aspect ratio) */}
+        {template && templateSlots.length > 0 && (() => {
+          const pendingCount = capturedPhotos.filter((p) => p.original_filename === PREVIEW_PENDING_FILENAME).length;
+          const fullResCount = capturedPhotos.length - pendingCount;
+
+          return (
+            <div className="hidden lg:flex flex-col w-72 xl:w-80 2xl:w-96 flex-shrink-0 paper-card bg-white/95 rounded-3xl border-2 border-neutral-200 p-3 shadow-soft gap-2">
+              <div className="flex items-center justify-between gap-2 px-1">
+                <div className="flex items-center gap-1.5 text-xs font-black text-neutral-800 truncate">
+                  {pendingCount > 0 && <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600 flex-shrink-0" />}
+                  <span className="truncate">{t.cameraFullResPreviewTitle}</span>
+                </div>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-black flex-shrink-0">
+                  {fullResCount}/{totalShots}
+                </span>
+              </div>
+
+              <div
+                ref={templateBoxWrapRef}
+                className="flex-1 min-h-0 w-full flex items-center justify-center"
+              >
+                <div
+                  className="relative overflow-hidden rounded-xl border border-neutral-200 shadow-md bg-neutral-100"
+                  style={
+                    templateBoxSize.width > 0 && templateBoxSize.height > 0
+                      ? { width: `${templateBoxSize.width}px`, height: `${templateBoxSize.height}px` }
+                      : { aspectRatio: `${canvasWidth} / ${canvasHeight}`, maxWidth: '100%', maxHeight: '100%' }
+                  }
+                >
+                  {templateSlots.map((slot: any, i: number) => {
+                    const shotIdx = slot.shotIndex !== undefined ? slot.shotIndex : i;
+                    const matchedPhoto = capturedPhotos.find((p) => p.shot_index === shotIdx + 1);
+                    const isCurrent = shotIdx === currentShotIndex - 1;
+
+                    return (
+                      <FullResTemplateSlot
+                        key={i}
+                        slot={slot}
+                        shotIdx={shotIdx}
+                        photo={matchedPhoto}
+                        isCurrent={isCurrent}
+                        canvasWidth={canvasWidth}
+                        canvasHeight={canvasHeight}
+                      />
+                    );
+                  })}
+
+                  {(template.overlay_url || template.thumbnail_url) && (
+                    <img
+                      src={template.overlay_url || template.thumbnail_url}
+                      alt=""
+                      className="absolute inset-0 w-full h-full object-fill pointer-events-none z-10"
+                    />
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Main Viewfinder Frame Container */}
+        <div className="relative flex-1 min-w-0 min-h-0 flex items-center justify-center p-2 overflow-hidden bg-neutral-950/20 rounded-3xl border border-cream-200">
+          {/* Focused Active Slot Viewfinder Box with Live Frame Overlay */}
         <div
           className="relative rounded-3xl overflow-hidden shadow-2xl flex items-center justify-center border-4 border-white bg-black transition-all duration-300 ease-out"
           style={{
@@ -462,7 +636,7 @@ export const CameraCaptureScreen: React.FC = () => {
             maxWidth: '100%',
           }}
         >
-          {/* Inner Video Stream filling exact slot hole */}
+          {/* Inner Video Stream (or Final Shot Review Preview) filling exact slot hole */}
           <div
             className="absolute overflow-hidden"
             style={{
@@ -478,8 +652,21 @@ export const CameraCaptureScreen: React.FC = () => {
               autoPlay
               playsInline
               muted
-              className={`w-full h-full object-cover ${isMirrored ? 'scale-x-[-1]' : ''}`}
+              className={`w-full h-full object-cover ${isMirrored ? 'scale-x-[-1]' : ''} ${
+                isAwaitingConfirm && lastCapturedPhoto ? 'hidden' : ''
+              }`}
             />
+            {isAwaitingConfirm && lastCapturedPhoto && (
+              <img
+                src={
+                  lastCapturedPhoto.original_filename !== PREVIEW_PENDING_FILENAME
+                    ? getFullResPhotoUrl(lastCapturedPhoto) || lastCapturedPhoto.dataUrl || lastCapturedPhoto.file_path
+                    : lastCapturedPhoto.dataUrl || lastCapturedPhoto.file_path
+                }
+                alt={`Shot ${totalShots}`}
+                className="w-full h-full object-cover"
+              />
+            )}
           </div>
 
           {/* Live Transparent Template Frame Overlay directly on the slot */}
@@ -517,12 +704,14 @@ export const CameraCaptureScreen: React.FC = () => {
           </div>
 
           {/* Floating Slot Badge */}
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full bg-black/75 text-white text-xs font-black border border-white/20 flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-rose-500" />
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full bg-black/75 text-white text-xs font-black border border-white/20 flex items-center gap-2 whitespace-nowrap">
+            <span className={`w-2 h-2 rounded-full ${isAwaitingConfirm ? 'bg-emerald-400' : 'bg-rose-500'}`} />
             <span>
-              {t.cameraSlotProgress
-                .replace('{current}', String(currentShotIndex))
-                .replace('{total}', String(totalShots))}
+              {isAwaitingConfirm
+                ? t.cameraAwaitingConfirmBadge.replace('{total}', String(totalShots))
+                : t.cameraSlotProgress
+                    .replace('{current}', String(currentShotIndex))
+                    .replace('{total}', String(totalShots))}
             </span>
           </div>
 
@@ -566,7 +755,7 @@ export const CameraCaptureScreen: React.FC = () => {
           )}
 
           {/* Latest Captured Thumbnail Pip */}
-          {latestShotPreview && !currentCountdown && !isAllDone && (
+          {latestShotPreview && !currentCountdown && !isAllDone && !isAwaitingConfirm && (
             <div className="absolute bottom-4 right-4 z-20 w-24 h-24 rounded-2xl overflow-hidden border-2 border-white animate-pop bg-neutral-900">
               <img src={latestShotPreview} alt="Captured shot preview" className="w-full h-full object-cover" />
               <div className="absolute bottom-1 right-1 bg-black/75 px-1.5 py-0.5 rounded text-xs font-bold text-white">
@@ -574,6 +763,7 @@ export const CameraCaptureScreen: React.FC = () => {
               </div>
             </div>
           )}
+        </div>
         </div>
       </div>
 
@@ -583,7 +773,7 @@ export const CameraCaptureScreen: React.FC = () => {
         <TouchButton
           variant="secondary"
           size="md"
-          disabled={isCapturing || isAllDone}
+          disabled={isCapturing || isRetaking || isAllDone}
           onClick={() => {
             cameraAdapter.stopStream();
             setScreen('TEMPLATE_SELECT');
@@ -592,36 +782,64 @@ export const CameraCaptureScreen: React.FC = () => {
           {t.back}
         </TouchButton>
 
-        {/* Center Controls: Main Trigger + Retake Last */}
+        {/* Center Controls: Main Trigger / Final Confirmation + Retake */}
         <div className="flex items-center gap-4">
-          {capturedPhotos.length > 0 && !isAllDone && (
-            <TouchButton
-              variant="outline"
-              size="md"
-              disabled={isCapturing}
-              onClick={handleRetakeLast}
-              className="border-neutral-300 text-neutral-700 hover:bg-neutral-100"
-              icon={<RotateCcw className="w-4 h-4 text-neutral-500" />}
-            >
-              {t.cameraRetakePrev}
-            </TouchButton>
-          )}
+          {isAwaitingConfirm ? (
+            <>
+              <TouchButton
+                variant="outline"
+                size="lg"
+                disabled={isCapturing || isRetaking}
+                onClick={handleRetakeLast}
+                className="border-neutral-300 text-neutral-700 hover:bg-neutral-100 px-6 py-3.5"
+                icon={<RotateCcw className="w-5 h-5 text-neutral-600" />}
+              >
+                {t.cameraRetakeLastShot}
+              </TouchButton>
 
-          {/* Main Shutter Button for Photographer / Touch Screen / Spacebar */}
-          <TouchButton
-            variant="primary"
-            size="lg"
-            disabled={isCapturing || isAllDone || capturedPhotos.length >= totalShots}
-            onClick={triggerManualShot}
-            className="px-10 py-3.5 text-lg font-black"
-            icon={<Camera className="w-6 h-6" />}
-          >
-            {isCapturing
-              ? `${t.loading}`
-              : isAllDone
-              ? t.allShotsCompleted
-              : `${t.cameraTriggerManual} (${currentShotIndex}/${totalShots})`}
-          </TouchButton>
+              <TouchButton
+                variant="primary"
+                size="lg"
+                disabled={isCapturing || isRetaking || isAllDone}
+                onClick={finishCaptureFlow}
+                className="px-10 py-3.5 text-lg font-black"
+                icon={<CheckCircle2 className="w-6 h-6" />}
+              >
+                {t.cameraConfirmFinalShot}
+              </TouchButton>
+            </>
+          ) : (
+            <>
+              {capturedPhotos.length > 0 && !isAllDone && (
+                <TouchButton
+                  variant="outline"
+                  size="md"
+                  disabled={isCapturing || isRetaking}
+                  onClick={handleRetakeLast}
+                  className="border-neutral-300 text-neutral-700 hover:bg-neutral-100"
+                  icon={<RotateCcw className="w-4 h-4 text-neutral-500" />}
+                >
+                  {t.cameraRetakePrev}
+                </TouchButton>
+              )}
+
+              {/* Main Shutter Button for Photographer / Touch Screen / Spacebar */}
+              <TouchButton
+                variant="primary"
+                size="lg"
+                disabled={isCapturing || isRetaking || isAllDone || capturedPhotos.length >= totalShots}
+                onClick={triggerManualShot}
+                className="px-10 py-3.5 text-lg font-black"
+                icon={<Camera className="w-6 h-6" />}
+              >
+                {isCapturing
+                  ? `${t.loading}`
+                  : isAllDone
+                  ? t.allShotsCompleted
+                  : `${t.cameraTriggerManual} (${currentShotIndex}/${totalShots})`}
+              </TouchButton>
+            </>
+          )}
         </div>
 
         {/* Balance right spacer */}

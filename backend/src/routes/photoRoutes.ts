@@ -335,7 +335,7 @@ photoRouter.post('/compose', async (req, res, next) => {
           sessionId,
           finalPhotoId,
           filePath: result.pngPath,
-          copies: Math.max(1, Math.min(4, copies)),
+          copies: Math.max(1, Math.min(10, copies)),
           paperSize: '4x6'
         });
         printJobId = job.jobId;

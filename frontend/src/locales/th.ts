@@ -65,6 +65,9 @@ export const th = {
   allShotsCompleted: 'ถ่ายครบแล้ว!',
   cameraTriggerManual: 'กดถ่ายช็อตนี้',
   cameraRetakePrev: 'ถ่ายช็อตก่อนหน้าใหม่',
+  cameraRetakeLastShot: 'ถ่ายใหม่',
+  cameraConfirmFinalShot: 'ยืนยันและไปขั้นถัดไป',
+  cameraAwaitingConfirmBadge: 'ถ่ายครบ {total} ช็อตแล้ว — ตรวจสอบภาพก่อนยืนยัน',
   countdownSeconds: 'วินาที',
   capturingNow: 'ชีสสสส!',
   cameraError: 'ไม่สามารถเปิดกล้องได้ กำลังเปิดโหมดภาพจำลองเพื่อทดสอบ',
@@ -80,6 +83,8 @@ export const th = {
   cameraSpacebarHint: 'หรือ Spacebar',
   cameraSyncingFullRes: 'กำลังรับไฟล์ความละเอียดเต็มจากกล้อง ({synced}/{total})...',
   cameraUsePreviewNow: 'ข้ามและใช้ภาพที่มีเลย',
+  cameraFullResPreviewTitle: 'ภาพความละเอียดเต็มจากกล้อง',
+  cameraWaitingFullRes: 'รอไฟล์เต็ม',
   retryCompose: 'ลองประมวลผลใหม่',
 
   // Photo Selection

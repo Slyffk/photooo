@@ -84,7 +84,8 @@ sessionRouter.get('/:id', (req, res, next) => {
 sessionRouter.patch('/:id', (req, res, next) => {
   try {
     const db = getDatabase();
-    const { mode, templateId, status, language, photoCount } = req.body;
+    const { mode, templateId, status, language, photoCount, photo_count } = req.body;
+    const nextPhotoCount = photoCount !== undefined ? photoCount : photo_count;
     const now = new Date().toISOString();
 
     const updates: string[] = ['updated_at = ?'];
@@ -110,9 +111,9 @@ sessionRouter.patch('/:id', (req, res, next) => {
       updates.push('language = ?');
       params.push(language);
     }
-    if (photoCount !== undefined) {
+    if (nextPhotoCount !== undefined) {
       updates.push('photo_count = ?');
-      params.push(photoCount);
+      params.push(nextPhotoCount);
     }
 
     params.push(req.params.id);

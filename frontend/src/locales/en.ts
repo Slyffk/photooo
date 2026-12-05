@@ -65,6 +65,9 @@ export const en = {
   allShotsCompleted: 'All shots captured!',
   cameraTriggerManual: 'Capture This Shot',
   cameraRetakePrev: 'Retake Previous Shot',
+  cameraRetakeLastShot: 'Retake Shot',
+  cameraConfirmFinalShot: 'Confirm & Continue',
+  cameraAwaitingConfirmBadge: 'All {total} shots done — Review before confirming',
   countdownSeconds: 'sec',
   capturingNow: 'Smile!',
   cameraError: 'Camera feed unavailable. Operating in simulated preview mode.',
@@ -80,6 +83,8 @@ export const en = {
   cameraSpacebarHint: 'or Spacebar',
   cameraSyncingFullRes: 'Receiving full-resolution photos from camera ({synced}/{total})...',
   cameraUsePreviewNow: 'Skip & use available photos',
+  cameraFullResPreviewTitle: 'Full-Res Camera Preview',
+  cameraWaitingFullRes: 'Loading...',
   retryCompose: 'Retry Processing',
 
   // Photo Selection
