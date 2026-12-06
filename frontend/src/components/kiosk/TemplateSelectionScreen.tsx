@@ -172,7 +172,7 @@ export const TemplateSelectionScreen: React.FC = () => {
           {t.back}
         </TouchButton>
 
-        {/* Print Copies Selector (1 - 4 copies) */}
+        {/* Print Copies Selector (1 - 10 copies) */}
         <div className="paper-card flex items-center gap-3 bg-white px-5 py-2 rounded-2xl border-2 border-neutral-200">
           <div className="flex items-center gap-2 mr-2">
             <Printer className="w-5 h-5 text-ischool-600" />
@@ -195,8 +195,8 @@ export const TemplateSelectionScreen: React.FC = () => {
           </span>
 
           <button
-            onClick={() => setCopies(Math.min(4, copies + 1))}
-            disabled={copies >= 4}
+            onClick={() => setCopies(Math.min(10, copies + 1))}
+            disabled={copies >= 10}
             aria-label="Increase copies"
             className="w-11 h-11 rounded-xl bg-ischool-50 hover:bg-ischool-100 text-ischool-700 flex items-center justify-center font-bold text-lg disabled:opacity-30 cursor-pointer active:scale-95 transition-colors"
           >

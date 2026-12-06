@@ -128,6 +128,8 @@ export interface SystemSettings {
   business_name?: string;
   business_tagline?: string;
   countdown_seconds?: string;
+  shutter_delay_ms?: string;
+  cloud_download_url?: string;
   session_timeout_seconds?: string;
   completion_timeout_seconds?: string;
   retention_days?: string;

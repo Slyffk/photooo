@@ -307,14 +307,14 @@ export const PrintAndDownloadScreen: React.FC = () => {
             {/* Connection mode badge */}
             <div className="mt-2 flex items-center gap-2">
               <span className={`px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 ${
-                downloadUrl.includes('trycloudflare.com')
+                downloadUrl.startsWith('https://')
                   ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                   : 'bg-amber-100 text-amber-800 border border-amber-300'
               }`}>
                 <span className={`w-2 h-2 rounded-full ${
-                  downloadUrl.includes('trycloudflare.com') ? 'bg-emerald-500' : 'bg-amber-500'
+                  downloadUrl.startsWith('https://') ? 'bg-emerald-500' : 'bg-amber-500'
                 }`} />
-                {downloadUrl.includes('trycloudflare.com')
+                {downloadUrl.startsWith('https://')
                   ? t.onlineMode4G5G
                   : t.localLanMode}
               </span>

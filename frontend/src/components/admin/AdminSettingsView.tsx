@@ -121,6 +121,20 @@ export const AdminSettingsView: React.FC = () => {
                 className="w-full px-3.5 py-2.5 rounded-xl border border-cream-300 font-bold text-xs bg-cream-50 focus:outline-none"
               />
             </div>
+
+            <div>
+              <label className="block text-xs font-bold text-neutral-500 mb-1">Camera Shutter Lead Delay (ms)</label>
+              <input
+                type="number"
+                min="0"
+                max="3000"
+                step="50"
+                value={settings.shutter_delay_ms || ''}
+                onChange={(e) => handleChange('shutter_delay_ms', e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-cream-300 font-bold text-xs bg-cream-50 focus:outline-none"
+              />
+              <span className="text-[10px] text-neutral-400 mt-1 block">Triggers EOS shutter this many ms before countdown hits 0.</span>
+            </div>
           </div>
         </div>
 
@@ -173,6 +187,18 @@ export const AdminSettingsView: React.FC = () => {
                 className="w-full px-3.5 py-2.5 rounded-xl border border-cream-300 font-mono text-xs bg-cream-50 focus:outline-none"
               />
               <span className="text-[10px] text-neutral-400 mt-1 block">Phones scanning QR code connect to this Wi-Fi IP address.</span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-neutral-500 mb-1">Cloudflare Worker Download URL (Optional)</label>
+              <input
+                type="text"
+                placeholder="https://photobooth-download.your-subdomain.workers.dev"
+                value={settings.cloud_download_url || ''}
+                onChange={(e) => handleChange('cloud_download_url', e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-cream-300 font-mono text-xs bg-cream-50 focus:outline-none"
+              />
+              <span className="text-[10px] text-neutral-400 mt-1 block">Stores PNG & Boomerang on Cloudflare R2 for 24h even if PC turns off.</span>
             </div>
 
             <div>

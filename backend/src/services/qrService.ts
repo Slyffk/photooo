@@ -5,6 +5,7 @@ import path from 'node:path';
 import { getDatabase } from '../config/database.js';
 import { getLocalIpAddress } from '../database/seed.js';
 import { getSessionDir } from '../config/paths.js';
+import { cloudUploadService } from './cloudUploadService.js';
 
 export interface DownloadTokenInfo {
   token: string;
@@ -55,9 +56,21 @@ class QrDownloadService {
       ORDER BY id DESC LIMIT 1
     `).get(sessionId, now.toISOString()) as any;
 
+    const expRow = db.prepare('SELECT value FROM system_settings WHERE key = ?').get('qr_expiration_hours') as { value: string } | undefined;
+    const expirationHours = expRow ? parseInt(expRow.value, 10) || 24 : 24;
+
+    const token = existing?.token || crypto.randomBytes(16).toString('hex');
+    const expiresAt = existing?.expires_at || new Date(now.getTime() + expirationHours * 60 * 60 * 1000).toISOString();
+
+    const cloudConfig = cloudUploadService.getConfig();
+    const expectedCloudPrefix = cloudConfig.baseUrl ? `${cloudConfig.baseUrl}/download/${token}` : '';
+
+    // Reuse existing QR if it already points to the expected cloud URL or current local/tunnel base URL
     if (existing) {
-      // Check if existing token uses the current base URL
-      if (existing.download_url && existing.download_url.startsWith(currentBaseUrl)) {
+      const matchesTarget = expectedCloudPrefix
+        ? existing.download_url === expectedCloudPrefix
+        : existing.download_url && existing.download_url.startsWith(currentBaseUrl);
+      if (matchesTarget) {
         return {
           token: existing.token,
           sessionId,
@@ -67,45 +80,44 @@ class QrDownloadService {
           downloadCount: existing.download_count
         };
       }
-
-      // Base URL changed (e.g., tunnel connected or reset): regenerate QR with current base URL
-      const updatedDownloadUrl = `${currentBaseUrl}/download/${existing.token}`;
-      const updatedQrDataUrl = await QRCode.toDataURL(updatedDownloadUrl, {
-        errorCorrectionLevel: 'M',
-        margin: 2,
-        width: 400,
-        color: {
-          dark: '#1A1A1A',
-          light: '#FFFFFF'
-        }
-      });
-
-      db.prepare(`
-        UPDATE download_tokens
-        SET download_url = ?, qr_data_url = ?
-        WHERE token = ?
-      `).run(updatedDownloadUrl, updatedQrDataUrl, existing.token);
-
-      return {
-        token: existing.token,
-        sessionId,
-        downloadUrl: updatedDownloadUrl,
-        qrDataUrl: updatedQrDataUrl,
-        expiresAt: existing.expires_at,
-        downloadCount: existing.download_count
-      };
     }
 
-    // Read expiration hours from settings (default 24h)
-    const expRow = db.prepare('SELECT value FROM system_settings WHERE key = ?').get('qr_expiration_hours') as { value: string } | undefined;
-    const expirationHours = expRow ? parseInt(expRow.value, 10) || 24 : 24;
+    let downloadUrl = `${currentBaseUrl}/download/${token}`;
+    if (cloudUploadService.isConfigured()) {
+      try {
+        const finalRow = db.prepare(`
+          SELECT f.final_png_path, s.session_code
+          FROM sessions s
+          LEFT JOIN final_photos f ON f.session_id = s.id
+          WHERE s.id = ?
+          ORDER BY f.id DESC LIMIT 1
+        `).get(sessionId) as { final_png_path?: string; session_code?: string } | undefined;
 
-    const expiresAt = new Date(now.getTime() + expirationHours * 60 * 60 * 1000).toISOString();
-    const token = crypto.randomBytes(16).toString('hex');
-    const baseUrl = this.getBaseUrl();
-    const downloadUrl = `${baseUrl}/download/${token}`;
+        let videoPath: string | undefined;
+        try {
+          const sessionDirs = getSessionDir(sessionId);
+          if (fs.existsSync(sessionDirs.final)) {
+            const mp4 = fs.readdirSync(sessionDirs.final).find((f) => f.endsWith('.mp4'));
+            if (mp4) videoPath = path.join(sessionDirs.final, mp4);
+          }
+        } catch {}
 
-    // Generate high-contrast, clean QR code Data URL (PNG)
+        const cloudUrl = await cloudUploadService.uploadSession({
+          token,
+          sessionId,
+          sessionCode: finalRow?.session_code,
+          expiresAt,
+          pngPath: finalRow?.final_png_path,
+          videoPath
+        });
+        if (cloudUrl) {
+          downloadUrl = cloudUrl;
+        }
+      } catch (err) {
+        console.warn('[QrDownloadService] Cloud upload failed, falling back to local URL:', err);
+      }
+    }
+
     const qrDataUrl = await QRCode.toDataURL(downloadUrl, {
       errorCorrectionLevel: 'M',
       margin: 2,
@@ -115,6 +127,22 @@ class QrDownloadService {
         light: '#FFFFFF'
       }
     });
+
+    if (existing) {
+      db.prepare(`
+        UPDATE download_tokens
+        SET download_url = ?, qr_data_url = ?
+        WHERE token = ?
+      `).run(downloadUrl, qrDataUrl, token);
+      return {
+        token,
+        sessionId,
+        downloadUrl,
+        qrDataUrl,
+        expiresAt,
+        downloadCount: existing.download_count
+      };
+    }
 
     db.prepare(`
       INSERT INTO download_tokens (session_id, token, download_url, qr_data_url, expires_at, download_count, created_at)

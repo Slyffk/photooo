@@ -144,11 +144,15 @@ downloadRouter.get('/:token', (req, res) => {
   }
 
   const pngDownloadUrl = `/api/download/${encodeURIComponent(token)}/file/png`;
-  const gifDownloadUrl = `/api/download/${encodeURIComponent(token)}/file/gif`;
   const mp4DownloadUrl = `/api/download/${encodeURIComponent(token)}/file/mp4`;
   const hasVideo = !!(result.finalPhoto.videoPath && fs.existsSync(result.finalPhoto.videoPath));
-  const hasGif = !hasVideo && !!(result.finalPhoto.gifPath && fs.existsSync(result.finalPhoto.gifPath));
-  const hasMotion = hasVideo || hasGif;
+  const expiresLabel = result.expiresAt
+    ? new Date(result.expiresAt).toLocaleString('th-TH', {
+        timeZone: 'Asia/Bangkok',
+        dateStyle: 'medium',
+        timeStyle: 'short'
+      })
+    : '';
 
   res.send(`
     <!DOCTYPE html>
@@ -285,10 +289,10 @@ downloadRouter.get('/:token', (req, res) => {
           style="height: 44px; width: auto; display: block; margin: 0 auto 16px;"
         />
 
-        ${hasMotion ? `
+        ${hasVideo ? `
         <div class="tab-bar">
           <button class="tab-btn active" onclick="switchTab('photo')">รูปถ่าย (PNG)</button>
-          <button class="tab-btn" onclick="switchTab('motion')">${hasVideo ? 'วิดีโอ (MP4)' : 'ภาพเคลื่อนไหว (GIF)'}</button>
+          <button class="tab-btn" onclick="switchTab('boomerang')">ภาพ Boomerang</button>
         </div>
         ` : ''}
 
@@ -306,19 +310,14 @@ downloadRouter.get('/:token', (req, res) => {
           ${hasVideo ? `
           <a href="${mp4DownloadUrl}?download=1" download class="btn btn-gif">
             <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-            ดาวน์โหลดวิดีโอ Live (MP4)
-          </a>
-          ` : hasGif ? `
-          <a href="${gifDownloadUrl}?download=1" download class="btn btn-gif">
-            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-            ดาวน์โหลดภาพเคลื่อนไหว (Boomerang GIF)
+            ดาวน์โหลดภาพ Boomerang
           </a>
           ` : ''}
         </div>
 
         <div class="footer-note">
-          แตะค้างที่ภาพเพื่อกด "บันทึกรูปภาพ" ลงอัลบั้มมือถือได้เลย<br>
-          ภาพถ่ายจะถูกลบอัตโนมัติตามนโยบายความเป็นส่วนตัว
+          แตะค้างที่ภาพเพื่อบันทึก หรือกดปุ่มดาวน์โหลดด้านบน (ลง IG Story ได้ทันที)<br>
+          ${expiresLabel ? `ดาวน์โหลดได้ถึง ${escapeHtml(expiresLabel)} (ภายใน 24 ชม.)` : 'ภาพถ่ายจะถูกลบอัตโนมัติใน 24 ชั่วโมง'}
         </div>
       </div>
 
@@ -329,15 +328,11 @@ downloadRouter.get('/:token', (req, res) => {
           const btns = document.querySelectorAll('.tab-btn');
           btns.forEach(b => b.classList.remove('active'));
 
-          if (type === 'motion') {
+          if (type === 'boomerang' && videoPreview) {
             btns[1].classList.add('active');
-            if (${hasVideo ? 'true' : 'false'} && videoPreview) {
-              preview.style.display = 'none';
-              videoPreview.style.display = 'block';
-              videoPreview.play().catch(function() {});
-            } else {
-              preview.src = '${gifDownloadUrl}';
-            }
+            preview.style.display = 'none';
+            videoPreview.style.display = 'block';
+            videoPreview.play().catch(function() {});
           } else {
             btns[0].classList.add('active');
             if (videoPreview) videoPreview.style.display = 'none';

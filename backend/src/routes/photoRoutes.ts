@@ -6,7 +6,7 @@ import multer from 'multer';
 import { getDatabase } from '../config/database.js';
 import { getSessionDir, STORAGE_ROOT } from '../config/paths.js';
 import { broadcastEvent } from '../services/websocketService.js';
-import { generateSessionGif } from '../services/gifService.js';
+import { generateSessionBoomerangVideo } from '../services/gifService.js';
 import { PREVIEW_PENDING_FILENAME } from '../services/hotfolderService.js';
 import { printerService } from '../services/printerService.js';
 import {
@@ -297,17 +297,17 @@ photoRouter.post('/compose', async (req, res, next) => {
       ? composeGroupPhoto(sessionId, photosWithEdits, '#FAF9F6', brandText)
       : composePhotoStrip(sessionId, photosWithEdits, 'vertical', '#FAF9F6', brandText);
 
-    // Run final PNG composition and Boomerang GIF generation concurrently
-    const gifPromise = generateSessionGif(
+    // Run final PNG composition and Boomerang MP4 video generation concurrently
+    const videoPromise = generateSessionBoomerangVideo(
       sessionId,
       photos.map((p) => p.file_path)
     ).catch((e) => {
-      console.warn('GIF generation warning:', e);
+      console.warn('Boomerang video generation warning:', e);
       return null;
     });
 
-    const [result, gifRes] = await Promise.all([composePromise, gifPromise]);
-    const gifUrl = gifRes ? `/storage/sessions/${sessionId}/final/${gifRes.filename}` : '';
+    const [result, videoRes] = await Promise.all([composePromise, videoPromise]);
+    const videoUrl = videoRes ? `/storage/sessions/${sessionId}/final/${videoRes.filename}` : '';
 
     const now = new Date().toISOString();
 
@@ -335,7 +335,7 @@ photoRouter.post('/compose', async (req, res, next) => {
           sessionId,
           finalPhotoId,
           filePath: result.pngPath,
-          copies: Math.max(1, Math.min(4, copies)),
+          copies: Math.max(1, Math.min(10, copies)),
           paperSize: '4x6'
         });
         printJobId = job.jobId;
@@ -352,7 +352,7 @@ photoRouter.post('/compose', async (req, res, next) => {
       finalPhotoId,
       previewUrl: pngPublicUrl,
       thumbnailUrl: `/storage/sessions/${sessionId}/final/${path.basename(result.thumbnailPath)}`,
-      gifUrl
+      videoUrl: videoUrl || undefined
     });
 
     res.json({
@@ -363,7 +363,7 @@ photoRouter.post('/compose', async (req, res, next) => {
         jpgUrl: pngPublicUrl,
         pngUrl: pngPublicUrl,
         thumbnailUrl: `/storage/sessions/${sessionId}/final/${path.basename(result.thumbnailPath)}`,
-        gifUrl: gifUrl || undefined,
+        videoUrl: videoUrl || undefined,
         printJobId,
         width: result.width,
         height: result.height,
@@ -388,7 +388,6 @@ photoRouter.get('/final/:sessionId', (req, res, next) => {
       return;
     }
 
-    let gifUrl: string | undefined = undefined;
     let videoUrl: string | undefined = undefined;
     try {
       const sessionDirs = getSessionDir(finalPhoto.session_id);
@@ -397,10 +396,6 @@ photoRouter.get('/final/:sessionId', (req, res, next) => {
         const mp4File = files.find((f) => f.endsWith('.mp4'));
         if (mp4File) {
           videoUrl = `/storage/sessions/${finalPhoto.session_id}/final/${mp4File}`;
-        }
-        const gifFile = files.find((f) => f.endsWith('.gif'));
-        if (gifFile) {
-          gifUrl = `/storage/sessions/${finalPhoto.session_id}/final/${gifFile}`;
         }
       }
     } catch {}
@@ -412,7 +407,6 @@ photoRouter.get('/final/:sessionId', (req, res, next) => {
         jpgUrl: `/storage/sessions/${finalPhoto.session_id}/final/${path.basename(finalPhoto.final_jpg_path)}`,
         pngUrl: `/storage/sessions/${finalPhoto.session_id}/final/${path.basename(finalPhoto.final_png_path)}`,
         thumbnailUrl: `/storage/sessions/${finalPhoto.session_id}/final/${path.basename(finalPhoto.thumbnail_path)}`,
-        gifUrl,
         videoUrl
       }
     });

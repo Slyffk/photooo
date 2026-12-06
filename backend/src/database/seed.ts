@@ -272,6 +272,8 @@ export function seedDatabase(): void {
     ['business_name', 'iSchool x MobiLib Photo Booth', 'Brand and business display name'],
     ['business_tagline', 'Information Science & MobiLib Lab, Khon Kaen University', 'Tagline shown on kiosk home'],
     ['countdown_seconds', '5', 'Default camera countdown duration (3, 5, or 10 seconds)'],
+    ['shutter_delay_ms', '900', 'Camera shutter delay compensation in ms so 3-2-1 countdown syncs with camera'],
+    ['cloud_download_url', '', 'Public Cloudflare Worker URL for 24h mobile downloads'],
     ['session_timeout_seconds', '240', 'Max idle timeout before session resets'],
     ['completion_timeout_seconds', '30', 'Auto return to home after completion'],
     ['retention_days', '7', 'Number of days to keep session photos before cleanup'],
