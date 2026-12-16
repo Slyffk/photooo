@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { LogOut, Camera, Receipt } from 'lucide-react';
+import { LogOut, Camera, Receipt, Shield } from 'lucide-react';
 import { locales, type Lang } from './locales';
 import { queueApi } from './services/queueApi';
 import { PinGate } from './components/PinGate';
 import { CashierView } from './components/CashierView';
 import { BoothView } from './components/BoothView';
+import { AdminView } from './components/AdminView';
 import type { PricingConfig, QueueItem, QueueSummary, StaffRole, TemplateOption } from './types';
 
 export const App: React.FC = () => {
@@ -74,14 +75,22 @@ export const App: React.FC = () => {
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center flex-shrink-0">
-              {role === 'booth' ? <Camera className="w-5 h-5" /> : <Receipt className="w-5 h-5" />}
+              {role === 'admin' ? (
+                <Shield className="w-5 h-5" />
+              ) : role === 'booth' ? (
+                <Camera className="w-5 h-5" />
+              ) : (
+                <Receipt className="w-5 h-5" />
+              )}
             </div>
             <div className="min-w-0">
               <div className="font-extrabold text-slate-900 text-base leading-tight truncate">
                 {t.appTitle}
               </div>
               <div className="text-xs font-bold text-brand-700 truncate">
-                {role === 'cashier'
+                {role === 'admin'
+                  ? t.adminRoleLabel
+                  : role === 'cashier'
                   ? t.cashierRoleLabel
                   : role === 'booth'
                   ? t.boothRoleLabel
@@ -121,6 +130,15 @@ export const App: React.FC = () => {
             setPricing(auth.pricing);
             setTemplates(auth.templates);
           }}
+        />
+      ) : role === 'admin' ? (
+        <AdminView
+          lang={lang}
+          pin={pin}
+          pricing={pricing}
+          templates={templates}
+          onPricingUpdated={setPricing}
+          onTemplatesUpdated={setTemplates}
         />
       ) : role === 'cashier' ? (
         <CashierView

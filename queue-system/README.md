@@ -8,6 +8,7 @@
 3. ก๊อปปี้โค้ดทั้งหมดจาก `apps-script/Code.gs` ไปวางทับไฟล์ `Code.gs` ใน Apps Script แล้วกด Save
 4. รีเฟรชหน้า Google Sheet แล้วกดเมนู **📸 ระบบคิว Photobooth -> สร้าง / ตรวจสอบแท็บชีททั้งหมด (Setup)** (หรือรันฟังก์ชัน `setupSheets()` ใน Apps Script)
 5. แก้ PIN และราคาได้ทันทีในแท็บ **`Settings`**:
+   - `admin_pin`: รหัสผ่านสำหรับ Admin แก้ไขราคาและเทมเพลตบนหน้าเว็บ (ค่าเริ่มต้น `9999` — **ควรเปลี่ยนก่อนใช้งานจริง**)
    - `cashier_pin`: รหัสผ่านสำหรับจุดรับเงิน/ลงคิว (ค่าเริ่มต้น `1111` — **ควรเปลี่ยนก่อนใช้งานจริง**)
    - `booth_pin`: รหัสผ่านสำหรับทีมงานคุมกล้อง (ค่าเริ่มต้น `2222` — **ควรเปลี่ยนก่อนใช้งานจริง**)
    - `first_sheet_price` / `extra_sheet_price`: ราคาแผ่นแรก และแผ่นถัดไป
@@ -26,9 +27,10 @@ npm run build     # สร้างโฟลเดอร์ dist/ สำหร�
 ```
 
 ## 3. สิทธิ์การใช้งาน (Permission Matrix)
-| Action | Cashier PIN | Booth PIN |
-| :--- | :---: | :---: |
-| `verifyPin` / `listQueues` | ✅ (ดูคิวอย่างเดียว) | ✅ |
-| `createQueue` (ลงคิว + แนบสลิป Drive) | ✅ | ❌ (`permission_denied_cashier_only`) |
-| `updateQueueStatus` (`waiting`/`shooting`/`completed`/`cancelled`) | ❌ (`permission_denied_booth_only`) | ✅ |
-| `updateQueueDetails` (แก้กรอบ/จำนวนใบหน้างาน) | ❌ (`permission_denied_booth_only`) | ✅ |
+| Action | Admin PIN | Cashier PIN | Booth PIN |
+| :--- | :---: | :---: | :---: |
+| `verifyPin` / `listQueues` | ✅ | ✅ (ดูคิวอย่างเดียว) | ✅ |
+| `updatePricing` / `saveTemplate` / `deleteTemplate` | ✅ | ❌ (`permission_denied_admin_only`) | ❌ (`permission_denied_admin_only`) |
+| `createQueue` (ลงคิว + แนบสลิป Drive) | ❌ | ✅ | ❌ (`permission_denied_cashier_only`) |
+| `updateQueueStatus` (`waiting`/`shooting`/`completed`/`cancelled`) | ❌ | ❌ (`permission_denied_booth_only`) | ✅ |
+| `updateQueueDetails` (แก้กรอบ/จำนวนใบหน้างาน) | ❌ | ❌ (`permission_denied_booth_only`) | ✅ |

@@ -51,8 +51,10 @@ export function calculateOrderPricing(
   };
 }
 
-/** Compress transfer slip client-side (~100KB JPEG) so Apps Script Drive upload finishes quickly over 4G. */
-export async function compressSlipImage(file: File, maxDim = 900, quality = 0.72): Promise<string> {
+async function resizeImageToDataUrl(
+  file: File,
+  opts: { maxDim: number; quality: number; mimeType: 'image/jpeg' | 'image/png' }
+): Promise<string> {
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
@@ -67,7 +69,7 @@ export async function compressSlipImage(file: File, maxDim = 900, quality = 0.72
     el.src = dataUrl;
   });
 
-  const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+  const scale = Math.min(1, opts.maxDim / Math.max(img.width || 1, img.height || 1));
   const w = Math.max(1, Math.round(img.width * scale));
   const h = Math.max(1, Math.round(img.height * scale));
 
@@ -77,10 +79,29 @@ export async function compressSlipImage(file: File, maxDim = 900, quality = 0.72
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('canvas_unavailable');
 
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, w, h);
+  if (opts.mimeType === 'image/jpeg') {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, w, h);
+  }
   ctx.drawImage(img, 0, 0, w, h);
-  return canvas.toDataURL('image/jpeg', quality);
+  return opts.mimeType === 'image/png'
+    ? canvas.toDataURL('image/png')
+    : canvas.toDataURL('image/jpeg', opts.quality);
+}
+
+/** Compress transfer slip client-side (~100KB JPEG) so Apps Script Drive upload finishes quickly over 4G. */
+export function compressSlipImage(file: File, maxDim = 900, quality = 0.72): Promise<string> {
+  return resizeImageToDataUrl(file, { maxDim, quality, mimeType: 'image/jpeg' });
+}
+
+/** Resize template preview image while preserving PNG transparency when uploading a PNG. */
+export function prepareTemplateImage(file: File, maxDim = 700): Promise<string> {
+  const isPng = file.type === 'image/png' || file.name.toLowerCase().endsWith('.png');
+  return resizeImageToDataUrl(file, {
+    maxDim,
+    quality: 0.85,
+    mimeType: isPng ? 'image/png' : 'image/jpeg'
+  });
 }
 
 async function postAction<T>(payload: Record<string, unknown>): Promise<T> {
@@ -173,5 +194,37 @@ export const queueApi = {
       action: 'updateQueueDetails',
       pin,
       ...data
+    }),
+
+  updatePricing: (pin: string, data: PricingConfig) =>
+    postAction<{ pricing: PricingConfig }>({
+      action: 'updatePricing',
+      pin,
+      ...data
+    }),
+
+  saveTemplate: (
+    pin: string,
+    data: {
+      templateId?: number;
+      codeName: string;
+      imageFile?: string;
+      imageBase64?: string;
+      layoutType: string;
+      isActive: boolean;
+      displayOrder: number;
+    }
+  ) =>
+    postAction<{ templates: TemplateOption[] }>({
+      action: 'saveTemplate',
+      pin,
+      ...data
+    }),
+
+  deleteTemplate: (pin: string, templateId: number) =>
+    postAction<{ templates: TemplateOption[] }>({
+      action: 'deleteTemplate',
+      pin,
+      templateId
     })
 };

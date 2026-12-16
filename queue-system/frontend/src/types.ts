@@ -1,4 +1,4 @@
-export type StaffRole = 'cashier' | 'booth';
+export type StaffRole = 'admin' | 'cashier' | 'booth';
 export type PaymentMethod = 'transfer' | 'cash' | 'free';
 export type QueueStatus = 'waiting' | 'shooting' | 'completed' | 'cancelled';
 export type CutOption = 'cut' | 'uncut';
