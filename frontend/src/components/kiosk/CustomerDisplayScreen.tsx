@@ -274,7 +274,7 @@ export const CustomerDisplayScreen: React.FC = () => {
           <img
             src={syncState.templateThumbnailUrl}
             alt={syncState.templateName || ''}
-            className="w-44 h-60 object-contain drop-shadow-[0_10px_25px_rgba(0,0,0,0.75)]"
+            className="w-64 h-80 object-contain drop-shadow-[0_10px_25px_rgba(0,0,0,0.75)]"
           />
         </div>
       )}
@@ -286,7 +286,7 @@ export const CustomerDisplayScreen: React.FC = () => {
             className="relative overflow-hidden drop-shadow-[0_10px_25px_rgba(0,0,0,0.75)]"
             style={{
               aspectRatio: `${canvasW} / ${canvasH}`,
-              height: '260px'
+              height: 'min(48vh, 420px)'
             }}
           >
             {parsedSlots.map((slot, i) => {

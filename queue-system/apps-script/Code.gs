@@ -905,7 +905,10 @@ function readQueuesByDate(ss, dateKey, activeEventId) {
   };
   for (var i = 1; i < values.length; i++) {
     var row = values[i];
-    var rowDate = String(cell(row, 'date_key', '')).trim();
+    var rawDate = cell(row, 'date_key', '');
+    var rowDate = rawDate instanceof Date
+      ? Utilities.formatDate(rawDate, TIMEZONE, 'yyyy-MM-dd')
+      : String(rawDate).trim();
     if (rowDate !== dateKey) continue;
     var rowEventId = Number(cell(row, 'event_id', 0) || 0);
     if (activeEventId > 0) {
