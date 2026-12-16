@@ -215,6 +215,35 @@ export const AdminSettingsView: React.FC = () => {
           </div>
         </div>
 
+        {/* Queue System Integration */}
+        <div className="border-b border-cream-200 pb-4">
+          <h3 className="text-sm font-black uppercase tracking-wider text-korean-charcoal mb-3">
+            Queue System Integration (Optional)
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-neutral-500 mb-1">Apps Script Web App URL</label>
+              <input
+                type="url"
+                placeholder="https://script.google.com/macros/s/.../exec"
+                value={settings.queue_apps_script_url || ''}
+                onChange={(e) => handleChange('queue_apps_script_url', e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-cream-300 font-mono text-xs bg-cream-50 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-neutral-500 mb-1">Booth PIN</label>
+              <input
+                type="password"
+                placeholder="Booth PIN from Google Sheet"
+                value={settings.queue_booth_pin || ''}
+                onChange={(e) => handleChange('queue_booth_pin', e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-cream-300 font-mono text-xs bg-cream-50 focus:outline-none"
+              />
+            </div>
+          </div>
+        </div>
+
         <div className="flex justify-end pt-3">
           <TouchButton
             type="submit"

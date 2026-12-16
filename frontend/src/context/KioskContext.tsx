@@ -11,6 +11,17 @@ import type {
   PrintJob
 } from '../types';
 import { api } from '../services/api';
+import { queueBridge, type RemoteQueueItem } from '../services/queueBridge';
+
+export interface ActiveQueueContext {
+  queueId: string;
+  queueNumber: string;
+  customerName: string;
+  itemIndex: number;
+  totalItems: number;
+  url: string;
+  pin: string;
+}
 import { useLanguage } from './LanguageContext';
 import { wsClient } from '../services/websocket';
 
@@ -51,6 +62,9 @@ interface KioskContextType {
   error: string | null;
   setError: (err: string | null) => void;
   // Session Actions
+  activeQueue: ActiveQueueContext | null;
+  startSessionFromQueue: (queue: RemoteQueueItem, itemIndex: number, url: string, pin: string) => Promise<void>;
+  clearActiveQueue: () => void;
   startNewSession: () => Promise<void>;
   confirmMode: (mode: PhotoMode) => Promise<void>;
   confirmTemplate: (tpl: Template) => Promise<void>;
@@ -87,6 +101,7 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [textOverlays, setTextOverlays] = useState<TextOverlayItem[]>([]);
   const [copies, setCopies] = useState<number>(1);
   const [slotAssignments, setSlotAssignments] = useState<number[]>([]);
+  const [activeQueue, setActiveQueue] = useState<ActiveQueueContext | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [syncProgress, setSyncProgress] = useState<{ synced: number; total: number } | null>(null);
   const skipSyncRef = useRef(false);
@@ -184,6 +199,60 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       unsubUpgraded();
     };
   }, [session]);
+
+  const startSessionFromQueue = async (
+    queue: RemoteQueueItem,
+    itemIndex: number,
+    url: string,
+    pin: string
+  ) => {
+    if (startingSessionRef.current) return;
+    startingSessionRef.current = true;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const items = queue.templateItems?.length
+        ? queue.templateItems
+        : [{ templateId: queue.templateId, templateName: queue.templateName, copies: queue.copies }];
+      const targetItem = items[itemIndex] || items[0];
+
+      const templates = await api.getTemplates();
+      const matchedTpl = templates.find((tpl) => tpl.id === targetItem.templateId);
+      if (!matchedTpl) {
+        throw new Error(`Template #${targetItem.templateId} (${targetItem.templateName}) not found on this booth`);
+      }
+
+      const newSession = await api.createSession('strip', language, 4);
+      setSession(newSession);
+      setCapturedPhotos([]);
+      setFinalPhoto(null);
+      setEditState(defaultEditState);
+      setStickers([]);
+      setTextOverlays([]);
+      setCopies(Math.max(1, targetItem.copies || 1));
+
+      setActiveQueue({
+        queueId: queue.queueId,
+        queueNumber: queue.queueNumber,
+        customerName: queue.customerName,
+        itemIndex,
+        totalItems: items.length,
+        url,
+        pin
+      });
+
+      if (queue.status === 'waiting') {
+        queueBridge.updateStatus(url, pin, queue.queueId, 'shooting').catch(() => {});
+      }
+
+      await confirmTemplate(matchedTpl);
+    } catch (err: any) {
+      setError(err?.message || 'Could not start queue session');
+    } finally {
+      startingSessionRef.current = false;
+      setIsLoading(false);
+    }
+  };
 
   // 1. Start new session - goes directly to Template Selection (guarded against double-tap)
   const startNewSession = async () => {
@@ -384,6 +453,14 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // 9. Reset session and return home safely
   const resetToHome = () => {
+    if (activeQueue && (screen === 'PRINT_DOWNLOAD' || screen === 'COMPLETE')) {
+      if (activeQueue.itemIndex + 1 >= activeQueue.totalItems) {
+        queueBridge.updateStatus(activeQueue.url, activeQueue.pin, activeQueue.queueId, 'completed').catch(() => {});
+        setActiveQueue(null);
+      } else {
+        setActiveQueue({ ...activeQueue, itemIndex: activeQueue.itemIndex + 1 });
+      }
+    }
     if (session) {
       api.resetSession(session.id).catch(() => {});
     }
@@ -427,6 +504,9 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         skipCameraSync,
         error,
         setError,
+        activeQueue,
+        startSessionFromQueue,
+        clearActiveQueue: () => setActiveQueue(null),
         startNewSession,
         confirmMode,
         confirmTemplate,

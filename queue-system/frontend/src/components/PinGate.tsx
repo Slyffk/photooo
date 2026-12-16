@@ -2,13 +2,15 @@ import React, { useState } from 'react';
 import { Lock, Settings, Check, AlertCircle } from 'lucide-react';
 import { locales, translateError, type Lang } from '../locales';
 import { getAppsScriptUrl, queueApi, setAppsScriptUrl } from '../services/queueApi';
-import type { PricingConfig, StaffRole, TemplateOption } from '../types';
+import type { EventItem, PricingConfig, StaffRole, TemplateOption } from '../types';
 
 interface PinGateProps {
   lang: Lang;
   onAuthenticated: (data: {
     pin: string;
     role: StaffRole;
+    activeEvent?: EventItem;
+    events?: EventItem[];
     pricing: PricingConfig;
     templates: TemplateOption[];
   }) => void;
@@ -48,6 +50,8 @@ export const PinGate: React.FC<PinGateProps> = ({ lang, onAuthenticated }) => {
       onAuthenticated({
         pin: cleanPin,
         role: res.role,
+        activeEvent: res.activeEvent,
+        events: res.events,
         pricing: res.pricing,
         templates: res.templates
       });

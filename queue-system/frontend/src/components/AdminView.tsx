@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Calendar,
   CheckCircle2,
   Coins,
   Edit3,
@@ -14,15 +15,25 @@ import {
 } from 'lucide-react';
 import { locales, translateError, type Lang } from '../locales';
 import { prepareTemplateImage, queueApi } from '../services/queueApi';
-import type { PricingConfig, TemplateOption } from '../types';
+import type { EventItem, PricingConfig, QueueItem, QueueSummary, TemplateOption } from '../types';
 
 interface AdminViewProps {
   lang: Lang;
   pin: string;
   pricing: PricingConfig;
   templates: TemplateOption[];
-  onPricingUpdated: (pricing: PricingConfig) => void;
+  activeEvent?: EventItem;
+  events: EventItem[];
+  onPricingUpdated: (pricing: PricingConfig, activeEvent?: EventItem, events?: EventItem[]) => void;
   onTemplatesUpdated: (templates: TemplateOption[]) => void;
+  onEventsUpdated: (
+    activeEvent: EventItem,
+    events: EventItem[],
+    pricing: PricingConfig,
+    templates?: TemplateOption[],
+    queues?: QueueItem[],
+    summary?: QueueSummary
+  ) => void;
 }
 
 const LAYOUT_OPTIONS = ['strip_double_3', 'strip_4_vertical', 'single', 'collage', 'group', 'custom'];
@@ -32,11 +43,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
   pin,
   pricing,
   templates,
+  activeEvent,
+  events,
   onPricingUpdated,
-  onTemplatesUpdated
+  onTemplatesUpdated,
+  onEventsUpdated
 }) => {
   const t = locales[lang];
-  const [activeTab, setActiveTab] = useState<'pricing' | 'templates'>('pricing');
+  const [activeTab, setActiveTab] = useState<'events' | 'pricing' | 'templates'>('events');
 
   const [firstSheetPrice, setFirstSheetPrice] = useState(String(pricing.firstSheetPrice));
   const [extraSheetPrice, setExtraSheetPrice] = useState(String(pricing.extraSheetPrice));
@@ -56,7 +70,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [imageFile, setImageFile] = useState('');
   const [imageBase64, setImageBase64] = useState('');
   const [isActive, setIsActive] = useState(true);
+  const [tplEventId, setTplEventId] = useState<number>(0);
   const [preparingImg, setPreparingImg] = useState(false);
+
+  const [evFormOpen, setEvFormOpen] = useState(false);
+  const [editingEventId, setEditingEventId] = useState<number | undefined>(undefined);
+  const [evName, setEvName] = useState('');
+  const [evFirstPrice, setEvFirstPrice] = useState('50');
+  const [evExtraPrice, setEvExtraPrice] = useState('50');
+  const [evFollowDisc, setEvFollowDisc] = useState('10');
 
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState('');
@@ -78,7 +100,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         extraSheetPrice: Number(extraSheetPrice),
         followDiscount: Number(followDiscount)
       });
-      onPricingUpdated(res.pricing);
+      onPricingUpdated(res.pricing, res.activeEvent, res.events);
       showToast(t.pricingSavedToast);
     } catch (err: any) {
       setError(translateError(lang, err?.message || 'network_error'));
@@ -96,6 +118,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     setImageFile('');
     setImageBase64('');
     setIsActive(true);
+    setTplEventId(0);
     setError('');
     setFormOpen(true);
   };
@@ -108,8 +131,74 @@ export const AdminView: React.FC<AdminViewProps> = ({
     setImageFile(tpl.imageFile);
     setImageBase64('');
     setIsActive(tpl.isActive);
+    setTplEventId(tpl.eventId || 0);
     setError('');
     setFormOpen(true);
+  };
+
+  const openCreateEventForm = () => {
+    setEditingEventId(undefined);
+    setEvName('');
+    setEvFirstPrice(String(pricing.firstSheetPrice));
+    setEvExtraPrice(String(pricing.extraSheetPrice));
+    setEvFollowDisc(String(pricing.followDiscount));
+    setError('');
+    setEvFormOpen(true);
+  };
+
+  const openEditEventForm = (ev: EventItem) => {
+    setEditingEventId(ev.eventId);
+    setEvName(ev.eventName);
+    setEvFirstPrice(String(ev.firstSheetPrice));
+    setEvExtraPrice(String(ev.extraSheetPrice));
+    setEvFollowDisc(String(ev.followDiscount));
+    setError('');
+    setEvFormOpen(true);
+  };
+
+  const handleSaveEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const res = await queueApi.saveEvent(pin, {
+        eventId: editingEventId,
+        eventName: evName.trim(),
+        firstSheetPrice: Number(evFirstPrice),
+        extraSheetPrice: Number(evExtraPrice),
+        followDiscount: Number(evFollowDisc)
+      });
+      onEventsUpdated(res.activeEvent, res.events, res.pricing);
+      setEvFormOpen(false);
+      showToast(t.eventSavedToast);
+    } catch (err: any) {
+      setError(translateError(lang, err?.message || 'network_error'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSetActiveEvent = async (ev: EventItem) => {
+    if (busy || activeEvent?.eventId === ev.eventId) return;
+    setBusy(true);
+    setError('');
+    try {
+      const res = await queueApi.setActiveEvent(pin, ev.eventId);
+      onEventsUpdated(
+        res.activeEvent,
+        res.events,
+        res.pricing,
+        res.templates,
+        res.queues,
+        res.summary
+      );
+      showToast(t.eventActivatedToast.replace('{name}', ev.eventName));
+    } catch (err: any) {
+      setError(translateError(lang, err?.message || 'network_error'));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handlePickImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -147,7 +236,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
         imageBase64: imageBase64 || undefined,
         layoutType,
         isActive,
-        displayOrder: Number(displayOrder) || 1
+        displayOrder: Number(displayOrder) || 1,
+        eventId: tplEventId
       });
       onTemplatesUpdated(res.templates);
       setFormOpen(false);
@@ -170,7 +260,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
         imageFile: tpl.imageFile,
         layoutType: tpl.layoutType,
         isActive: !tpl.isActive,
-        displayOrder: tpl.displayOrder
+        displayOrder: tpl.displayOrder,
+        eventId: tpl.eventId || 0
       });
       onTemplatesUpdated(res.templates);
       showToast(t.templateSavedToast);
@@ -201,11 +292,21 @@ export const AdminView: React.FC<AdminViewProps> = ({
   return (
     <div className="flex-1 flex flex-col max-w-5xl w-full mx-auto px-3 sm:px-6 pt-4 pb-10 gap-4">
       {/* Tabs */}
-      <div className="grid grid-cols-2 gap-2 bg-white p-1.5 rounded-2xl border border-orange-200">
+      <div className="grid grid-cols-3 gap-2 bg-white p-1.5 rounded-2xl border border-orange-200">
+        <button
+          type="button"
+          onClick={() => setActiveTab('events')}
+          className={`min-h-[44px] rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition ${
+            activeTab === 'events' ? 'bg-brand-600 text-white' : 'text-slate-600'
+          }`}
+        >
+          <Calendar className="w-4 h-4" />
+          <span>{t.adminTabEvents.replace('{count}', String(events.length))}</span>
+        </button>
         <button
           type="button"
           onClick={() => setActiveTab('pricing')}
-          className={`min-h-[44px] rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition ${
+          className={`min-h-[44px] rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition ${
             activeTab === 'pricing' ? 'bg-brand-600 text-white' : 'text-slate-600'
           }`}
         >
@@ -215,7 +316,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         <button
           type="button"
           onClick={() => setActiveTab('templates')}
-          className={`min-h-[44px] rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition ${
+          className={`min-h-[44px] rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition ${
             activeTab === 'templates' ? 'bg-brand-600 text-white' : 'text-slate-600'
           }`}
         >
@@ -234,6 +335,160 @@ export const AdminView: React.FC<AdminViewProps> = ({
       {error && (
         <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold">
           {error}
+        </div>
+      )}
+
+      {activeTab === 'events' && (
+        <div className="space-y-4">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={openCreateEventForm}
+              className="min-h-[46px] px-4 rounded-xl bg-brand-600 text-white font-extrabold text-sm flex items-center gap-2"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{t.btnAddEvent}</span>
+            </button>
+          </div>
+
+          {evFormOpen && (
+            <form
+              onSubmit={handleSaveEvent}
+              className="bg-white rounded-3xl border-2 border-brand-300 p-5 space-y-4 shadow-sm"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="font-extrabold text-slate-900">
+                  {editingEventId
+                    ? t.eventEditTitle.replace('{name}', evName)
+                    : t.eventCreateTitle}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setEvFormOpen(false)}
+                  className="p-2 rounded-xl bg-slate-100 text-slate-600"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">
+                  {t.eventNameLabel}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={evName}
+                  onChange={(e) => setEvName(e.target.value)}
+                  placeholder={t.eventNamePlaceholder}
+                  className="w-full min-h-[46px] px-3 rounded-xl border border-slate-200 font-bold"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    {t.firstSheetPriceLabel}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={evFirstPrice}
+                    onChange={(e) => setEvFirstPrice(e.target.value)}
+                    className="w-full min-h-[46px] px-3 rounded-xl border border-slate-200 font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    {t.extraSheetPriceLabel}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={evExtraPrice}
+                    onChange={(e) => setEvExtraPrice(e.target.value)}
+                    className="w-full min-h-[46px] px-3 rounded-xl border border-slate-200 font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    {t.followDiscountLabel}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={evFollowDisc}
+                    onChange={(e) => setEvFollowDisc(e.target.value)}
+                    className="w-full min-h-[46px] px-3 rounded-xl border border-slate-200 font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="min-h-[46px] px-5 rounded-xl bg-brand-600 text-white font-extrabold text-sm flex items-center gap-2 disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{t.eventSaveBtn}</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {events.map((ev) => {
+              const isCurrent = activeEvent?.eventId === ev.eventId;
+              return (
+                <div
+                  key={ev.eventId}
+                  className={`bg-white rounded-2xl border p-4 flex flex-col gap-3 ${
+                    isCurrent ? 'border-brand-500 ring-2 ring-brand-200' : 'border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-extrabold text-slate-900 text-base">{ev.eventName}</div>
+                      <div className="text-xs font-bold text-slate-500 mt-0.5">
+                        {ev.firstSheetPrice} / +{ev.extraSheetPrice} / -{ev.followDiscount} THB
+                      </div>
+                    </div>
+                    {isCurrent && (
+                      <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-extrabold">
+                        {t.eventActiveBadge}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    {!isCurrent && (
+                      <button
+                        type="button"
+                        onClick={() => handleSetActiveEvent(ev)}
+                        disabled={busy}
+                        className="flex-1 min-h-[40px] px-3 rounded-xl bg-brand-600 text-white text-xs font-extrabold disabled:opacity-50"
+                      >
+                        {t.eventSetActiveBtn}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openEditEventForm(ev)}
+                      disabled={busy}
+                      className="min-h-[40px] px-3 rounded-xl bg-slate-100 text-slate-700 text-xs font-extrabold flex items-center gap-1.5"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>{t.btnEditSpecs}</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -353,6 +608,24 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     {LAYOUT_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>
                         {opt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-extrabold text-slate-700 mb-1">
+                    {t.templateEventScopeLabel}
+                  </label>
+                  <select
+                    value={tplEventId}
+                    onChange={(e) => setTplEventId(Number(e.target.value))}
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 text-sm font-bold bg-white"
+                  >
+                    <option value={0}>{t.templateAllEvents}</option>
+                    {events.map((ev) => (
+                      <option key={ev.eventId} value={ev.eventId}>
+                        {ev.eventName}
                       </option>
                     ))}
                   </select>

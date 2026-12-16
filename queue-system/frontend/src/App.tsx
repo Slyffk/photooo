@@ -6,7 +6,7 @@ import { PinGate } from './components/PinGate';
 import { CashierView } from './components/CashierView';
 import { BoothView } from './components/BoothView';
 import { AdminView } from './components/AdminView';
-import type { PricingConfig, QueueItem, QueueSummary, StaffRole, TemplateOption } from './types';
+import type { EventItem, PricingConfig, QueueItem, QueueSummary, StaffRole, TemplateOption } from './types';
 
 export const App: React.FC = () => {
   const [lang, setLang] = useState<Lang>('th');
@@ -18,6 +18,8 @@ export const App: React.FC = () => {
     followDiscount: 10
   });
   const [templates, setTemplates] = useState<TemplateOption[]>([]);
+  const [activeEvent, setActiveEvent] = useState<EventItem | undefined>(undefined);
+  const [events, setEvents] = useState<EventItem[]>([]);
   const [queues, setQueues] = useState<QueueItem[]>([]);
   const [summary, setSummary] = useState<QueueSummary>({
     waiting: 0,
@@ -41,6 +43,8 @@ export const App: React.FC = () => {
       setSummary(res.summary);
       setPricing(res.pricing);
       setTemplates(res.templates);
+      if (res.activeEvent) setActiveEvent(res.activeEvent);
+      if (res.events) setEvents(res.events);
     } catch {
       // Keep last synced snapshot if temporary 4G drop occurs
     } finally {
@@ -95,6 +99,7 @@ export const App: React.FC = () => {
                   : role === 'booth'
                   ? t.boothRoleLabel
                   : t.appSubtitle}
+                {role && activeEvent ? ` · ${t.activeEventPrefix} ${activeEvent.eventName}` : ''}
               </div>
             </div>
           </div>
@@ -129,6 +134,8 @@ export const App: React.FC = () => {
             setRole(auth.role);
             setPricing(auth.pricing);
             setTemplates(auth.templates);
+            setActiveEvent(auth.activeEvent);
+            setEvents(auth.events || []);
           }}
         />
       ) : role === 'admin' ? (
@@ -137,8 +144,22 @@ export const App: React.FC = () => {
           pin={pin}
           pricing={pricing}
           templates={templates}
-          onPricingUpdated={setPricing}
+          activeEvent={activeEvent}
+          events={events}
+          onPricingUpdated={(nextPricing, nextActive, nextEvents) => {
+            setPricing(nextPricing);
+            if (nextActive) setActiveEvent(nextActive);
+            if (nextEvents) setEvents(nextEvents);
+          }}
           onTemplatesUpdated={setTemplates}
+          onEventsUpdated={(nextActive, nextEvents, nextPricing, nextTemplates, nextQueues, nextSummary) => {
+            setActiveEvent(nextActive);
+            setEvents(nextEvents);
+            setPricing(nextPricing);
+            if (nextTemplates) setTemplates(nextTemplates);
+            if (nextQueues) setQueues(nextQueues);
+            if (nextSummary) setSummary(nextSummary);
+          }}
         />
       ) : role === 'cashier' ? (
         <CashierView

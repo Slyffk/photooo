@@ -1,5 +1,6 @@
 import type {
   CutOption,
+  EventItem,
   PaymentMethod,
   PricingConfig,
   QueueItem,
@@ -134,7 +135,13 @@ async function postAction<T>(payload: Record<string, unknown>): Promise<T> {
 
 export const queueApi = {
   verifyPin: (pin: string) =>
-    postAction<{ role: StaffRole; pricing: PricingConfig; templates: TemplateOption[] }>({
+    postAction<{
+      role: StaffRole;
+      activeEvent?: EventItem;
+      events?: EventItem[];
+      pricing: PricingConfig;
+      templates: TemplateOption[];
+    }>({
       action: 'verifyPin',
       pin
     }),
@@ -143,6 +150,8 @@ export const queueApi = {
     postAction<{
       role: StaffRole;
       dateKey: string;
+      activeEvent?: EventItem;
+      events?: EventItem[];
       pricing: PricingConfig;
       templates: TemplateOption[];
       queues: QueueItem[];
@@ -197,7 +206,7 @@ export const queueApi = {
     }),
 
   updatePricing: (pin: string, data: PricingConfig) =>
-    postAction<{ pricing: PricingConfig }>({
+    postAction<{ pricing: PricingConfig; activeEvent?: EventItem; events?: EventItem[] }>({
       action: 'updatePricing',
       pin,
       ...data
@@ -213,6 +222,7 @@ export const queueApi = {
       layoutType: string;
       isActive: boolean;
       displayOrder: number;
+      eventId?: number;
     }
   ) =>
     postAction<{ templates: TemplateOption[] }>({
@@ -226,5 +236,35 @@ export const queueApi = {
       action: 'deleteTemplate',
       pin,
       templateId
+    }),
+
+  saveEvent: (
+    pin: string,
+    data: {
+      eventId?: number;
+      eventName: string;
+      firstSheetPrice: number;
+      extraSheetPrice: number;
+      followDiscount: number;
+    }
+  ) =>
+    postAction<{ activeEvent: EventItem; events: EventItem[]; pricing: PricingConfig }>({
+      action: 'saveEvent',
+      pin,
+      ...data
+    }),
+
+  setActiveEvent: (pin: string, eventId: number) =>
+    postAction<{
+      activeEvent: EventItem;
+      events: EventItem[];
+      pricing: PricingConfig;
+      templates: TemplateOption[];
+      queues: QueueItem[];
+      summary: QueueSummary;
+    }>({
+      action: 'setActiveEvent',
+      pin,
+      eventId
     })
 };

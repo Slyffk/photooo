@@ -6,6 +6,7 @@
 var SHEET_QUEUES = 'Queues';
 var SHEET_SETTINGS = 'Settings';
 var SHEET_TEMPLATES = 'Templates';
+var SHEET_EVENTS = 'Events';
 var TIMEZONE = 'Asia/Bangkok';
 var ALLOWED_STATUSES = ['waiting', 'shooting', 'completed', 'cancelled'];
 var ALLOWED_PAYMENT_METHODS = ['transfer', 'cash', 'free'];
@@ -32,11 +33,14 @@ var QUEUE_HEADERS = [
   'cut_option',
   'is_followed',
   'discount_amount',
-  'template_items_json'
+  'template_items_json',
+  'event_id',
+  'event_name'
 ];
 
 var SETTINGS_HEADERS = ['key', 'value', 'description'];
-var TEMPLATE_HEADERS = ['template_id', 'code_name', 'image_file', 'layout_type', 'is_active', 'display_order'];
+var TEMPLATE_HEADERS = ['template_id', 'code_name', 'image_file', 'layout_type', 'is_active', 'display_order', 'event_id'];
+var EVENT_HEADERS = ['event_id', 'event_name', 'first_sheet_price', 'extra_sheet_price', 'follow_discount', 'slip_folder_id', 'created_at'];
 
 var DEFAULT_TEMPLATES = [
   [33, '1', '/templates/tpl_33.png', 'strip_double_3', 1, 1],
@@ -57,7 +61,8 @@ var DEFAULT_SETTINGS = [
   ['extra_sheet_price', '50', 'ราคาแผ่นถัดไปต่อแผ่น (บาท)'],
   ['follow_discount', '10', 'ส่วนลดเมื่อลูกค้ากดติดตาม (บาท)'],
   ['slip_folder_id', '', 'Google Drive Folder ID เก็บรูปสลิป (เว้นว่างให้สร้างอัตโนมัติ)'],
-  ['template_folder_id', '', 'Google Drive Folder ID เก็บรูปเทมเพลต (เว้นว่างให้สร้างอัตโนมัติ)']
+  ['template_folder_id', '', 'Google Drive Folder ID เก็บรูปเทมเพลต (เว้นว่างให้สร้างอัตโนมัติ)'],
+  ['active_event_id', '1', 'ID ของอีเวนต์ที่กำลังเปิดใช้งานอยู่']
 ];
 
 function onOpen() {
@@ -92,6 +97,8 @@ function setupSheets() {
   if (tSheet.getLastRow() <= 1) {
     tSheet.getRange(2, 1, DEFAULT_TEMPLATES.length, 6).setValues(DEFAULT_TEMPLATES);
   }
+
+  ensureDefaultEvent(ss, readSettingsMap(ss));
 }
 
 function ensureSettingDefaults(sSheet) {
@@ -171,10 +178,11 @@ function doPost(e) {
     }
 
     var settings = readSettingsMap(ss);
-    if (!settings.admin_pin || settings.template_folder_id === undefined) {
+    if (!settings.admin_pin || settings.template_folder_id === undefined || settings.active_event_id === undefined) {
       ensureSettingDefaults(ss.getSheetByName(SHEET_SETTINGS));
       settings = readSettingsMap(ss);
     }
+    var activeEvent = getActiveEvent(ss, settings);
     var role = resolveRole(req.pin, settings);
     if (!role) {
       return jsonOut({ status: 'error', msg: 'invalid_pin' });
@@ -184,20 +192,24 @@ function doPost(e) {
       return jsonOut({
         status: 'success',
         role: role,
-        pricing: buildPricingConfig(settings),
-        templates: readTemplatesList(ss, role === 'admin')
+        activeEvent: activeEvent,
+        events: role === 'admin' ? readEventsList(ss) : undefined,
+        pricing: buildPricingConfig(settings, activeEvent),
+        templates: readTemplatesList(ss, role === 'admin', activeEvent.eventId)
       });
     }
 
     if (action === 'listQueues') {
       var targetDate = String(req.dateKey || getTodayKey());
-      var queues = readQueuesByDate(ss, targetDate);
+      var queues = readQueuesByDate(ss, targetDate, activeEvent.eventId);
       return jsonOut({
         status: 'success',
         role: role,
         dateKey: targetDate,
-        pricing: buildPricingConfig(settings),
-        templates: readTemplatesList(ss, role === 'admin'),
+        activeEvent: activeEvent,
+        events: role === 'admin' ? readEventsList(ss) : undefined,
+        pricing: buildPricingConfig(settings, activeEvent),
+        templates: readTemplatesList(ss, role === 'admin', activeEvent.eventId),
         queues: queues,
         summary: buildQueueSummary(queues)
       });
@@ -207,7 +219,7 @@ function doPost(e) {
       if (role !== 'cashier') {
         return jsonOut({ status: 'error', msg: 'permission_denied_cashier_only' });
       }
-      return handleCreateQueue(ss, settings, req);
+      return handleCreateQueue(ss, settings, activeEvent, req);
     }
 
     if (action === 'updateQueueStatus') {
@@ -243,6 +255,20 @@ function doPost(e) {
         return jsonOut({ status: 'error', msg: 'permission_denied_admin_only' });
       }
       return handleDeleteTemplate(ss, req);
+    }
+
+    if (action === 'saveEvent') {
+      if (role !== 'admin') {
+        return jsonOut({ status: 'error', msg: 'permission_denied_admin_only' });
+      }
+      return handleSaveEvent(ss, settings, req);
+    }
+
+    if (action === 'setActiveEvent') {
+      if (role !== 'admin') {
+        return jsonOut({ status: 'error', msg: 'permission_denied_admin_only' });
+      }
+      return handleSetActiveEvent(ss, req);
     }
 
     return jsonOut({ status: 'error', msg: 'unknown_action' });
@@ -297,7 +323,7 @@ function summarizeTemplateItems(items) {
   };
 }
 
-function handleCreateQueue(ss, settings, req) {
+function handleCreateQueue(ss, settings, activeEvent, req) {
   var customerName = String(req.customerName || '').trim();
   if (!customerName || customerName.length > 80) {
     return jsonOut({ status: 'error', msg: 'invalid_customer_name' });
@@ -321,7 +347,7 @@ function handleCreateQueue(ss, settings, req) {
   var items = parsedItems.items;
   var itemSummary = summarizeTemplateItems(items);
 
-  var pricing = buildPricingConfig(settings);
+  var pricing = buildPricingConfig(settings, activeEvent);
   var subtotal = 0;
   for (var j = 0; j < items.length; j++) {
     subtotal += pricing.firstSheetPrice + Math.max(0, items[j].copies - 1) * pricing.extraSheetPrice;
@@ -342,7 +368,7 @@ function handleCreateQueue(ss, settings, req) {
   var slipUrl = '';
 
   if (req.slipBase64) {
-    slipUrl = saveSlipToDrive(ss, settings, customerName, req.slipBase64);
+    slipUrl = saveSlipToDrive(ss, settings, activeEvent, customerName, req.slipBase64);
   }
 
   var lock = LockService.getScriptLock();
@@ -361,7 +387,7 @@ function handleCreateQueue(ss, settings, req) {
 
     var dateKey = getTodayKey();
     var headers = getHeaderMap(sheet);
-    var existingToday = readQueuesByDate(ss, dateKey);
+    var existingToday = readQueuesByDate(ss, dateKey, activeEvent.eventId);
     var nextNum = existingToday.length + 1;
     for (var i = 0; i < existingToday.length; i++) {
       var m = String(existingToday[i].queueNumber || '').match(/\d+/);
@@ -396,7 +422,9 @@ function handleCreateQueue(ss, settings, req) {
       cut_option: cutOption,
       is_followed: isFollowed ? 'true' : 'false',
       discount_amount: discountAmount,
-      template_items_json: JSON.stringify(items)
+      template_items_json: JSON.stringify(items),
+      event_id: activeEvent.eventId,
+      event_name: activeEvent.eventName
     };
 
     appendRowSafely(sheet, headers, record);
@@ -527,9 +555,25 @@ function handleUpdatePricing(ss, req) {
     upsertSettingValue(sSheet, 'extra_sheet_price', String(Math.round(extra)), 'ราคาแผ่นถัดไปต่อแผ่น (บาท)');
     upsertSettingValue(sSheet, 'follow_discount', String(Math.round(followDisc)), 'ส่วนลดเมื่อลูกค้ากดติดตาม (บาท)');
 
+    var updatedSettings = readSettingsMap(ss);
+    var activeEvent = getActiveEvent(ss, updatedSettings);
+    var eSheet = ss.getSheetByName(SHEET_EVENTS);
+    if (eSheet && activeEvent.eventId > 0) {
+      var eHeaders = getHeaderMap(eSheet);
+      var eRow = findRowByColumn(eSheet, eHeaders.event_id, String(activeEvent.eventId));
+      if (eRow !== -1) {
+        if (eHeaders.first_sheet_price) eSheet.getRange(eRow, eHeaders.first_sheet_price).setValue(Math.round(first));
+        if (eHeaders.extra_sheet_price) eSheet.getRange(eRow, eHeaders.extra_sheet_price).setValue(Math.round(extra));
+        if (eHeaders.follow_discount) eSheet.getRange(eRow, eHeaders.follow_discount).setValue(Math.round(followDisc));
+      }
+    }
+
+    var refreshedActive = getActiveEvent(ss, updatedSettings);
     return jsonOut({
       status: 'success',
-      pricing: buildPricingConfig(readSettingsMap(ss))
+      activeEvent: refreshedActive,
+      events: readEventsList(ss),
+      pricing: buildPricingConfig(updatedSettings, refreshedActive)
     });
   } finally {
     lock.releaseLock();
@@ -555,6 +599,8 @@ function handleSaveTemplate(ss, settings, req) {
   var layoutType = String(req.layoutType || 'strip_double_3').trim().slice(0, 40) || 'strip_double_3';
   var isActive = req.isActive === false || String(req.isActive) === '0' || String(req.isActive).toLowerCase() === 'false' ? 0 : 1;
   var displayOrder = parseInt(req.displayOrder, 10);
+  var eventIdScope = parseInt(req.eventId, 10);
+  var scopedEventId = !isNaN(eventIdScope) && eventIdScope > 0 ? eventIdScope : '';
 
   var imageFile = String(req.imageFile || '').trim();
   if (req.imageBase64) {
@@ -593,6 +639,7 @@ function handleSaveTemplate(ss, settings, req) {
       if (headers.layout_type) tSheet.getRange(rowIdx, headers.layout_type).setValue(layoutType);
       if (headers.is_active) tSheet.getRange(rowIdx, headers.is_active).setValue(isActive);
       if (headers.display_order) tSheet.getRange(rowIdx, headers.display_order).setValue(orderVal);
+      if (headers.event_id) tSheet.getRange(rowIdx, headers.event_id).setValue(scopedEventId);
     } else {
       var values = tSheet.getDataRange().getValues();
       var maxId = 0;
@@ -612,7 +659,8 @@ function handleSaveTemplate(ss, settings, req) {
         image_file: newImg,
         layout_type: layoutType,
         is_active: isActive,
-        display_order: nextOrder
+        display_order: nextOrder,
+        event_id: scopedEventId
       });
     }
 
@@ -692,15 +740,68 @@ function saveImageToDrive(ss, settings, opts) {
   return file.getId();
 }
 
-function saveSlipToDrive(ss, settings, customerName, slipBase64) {
-  var fileId = saveImageToDrive(ss, settings, {
-    settingKey: 'slip_folder_id',
-    defaultFolderName: 'Photobooth_Slips',
-    prefix: 'slip_',
-    nameHint: customerName,
-    base64: slipBase64
-  });
-  return 'https://drive.google.com/file/d/' + fileId + '/view';
+function saveSlipToDrive(ss, settings, activeEvent, customerName, slipBase64) {
+  var folder = null;
+  var eventFolderId = activeEvent && activeEvent.slipFolderId ? String(activeEvent.slipFolderId).trim() : '';
+  if (eventFolderId) {
+    try {
+      folder = DriveApp.getFolderById(eventFolderId);
+    } catch (e) {
+      folder = null;
+    }
+  }
+
+  if (!folder) {
+    var rootId = String(settings.slip_folder_id || '').trim();
+    var rootFolder = null;
+    if (rootId) {
+      try { rootFolder = DriveApp.getFolderById(rootId); } catch (e2) { rootFolder = null; }
+    }
+    if (!rootFolder) {
+      var roots = DriveApp.getFoldersByName('Photobooth_Slips');
+      rootFolder = roots.hasNext() ? roots.next() : DriveApp.createFolder('Photobooth_Slips');
+      try {
+        var sSheet = ss.getSheetByName(SHEET_SETTINGS);
+        if (sSheet) upsertSettingValue(sSheet, 'slip_folder_id', rootFolder.getId(), '');
+      } catch (ignore) {}
+    }
+
+    var safeEventName = String((activeEvent && activeEvent.eventName) || 'Default_Event')
+      .replace(/[^a-zA-Z0-9\u0E00-\u0E7F _-]/g, '_')
+      .trim()
+      .slice(0, 40) || 'Default_Event';
+    var subFolders = rootFolder.getFoldersByName ? rootFolder.getFoldersByName(safeEventName) : null;
+    if (subFolders && subFolders.hasNext()) {
+      folder = subFolders.next();
+    } else if (rootFolder.createFolder) {
+      folder = rootFolder.createFolder(safeEventName);
+    } else {
+      folder = rootFolder;
+    }
+
+    try {
+      var eSheet = ss.getSheetByName(SHEET_EVENTS);
+      if (eSheet && activeEvent && activeEvent.eventId > 0) {
+        var eHeaders = getHeaderMap(eSheet);
+        var eRow = findRowByColumn(eSheet, eHeaders.event_id, String(activeEvent.eventId));
+        if (eRow !== -1 && eHeaders.slip_folder_id) {
+          eSheet.getRange(eRow, eHeaders.slip_folder_id).setValue(folder.getId());
+        }
+      }
+    } catch (ignore2) {}
+  }
+
+  var match = String(slipBase64).match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+  var mimeType = match ? match[1] : 'image/jpeg';
+  var rawB64 = match ? match[2] : String(slipBase64);
+  var ext = mimeType.indexOf('png') !== -1 ? 'png' : 'jpg';
+  var safeName = String(customerName || 'file').replace(/[^a-zA-Z0-9\u0E00-\u0E7F_-]/g, '_').slice(0, 30) || 'file';
+  var filename = 'slip_' + getTodayKey() + '_' + safeName + '_' + Date.now() + '.' + ext;
+  var bytes = Utilities.base64Decode(rawB64);
+  var blob = Utilities.newBlob(bytes, mimeType, filename);
+  var file = folder.createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return 'https://drive.google.com/file/d/' + file.getId() + '/view';
 }
 
 function resolveRole(pin, settings) {
@@ -727,10 +828,10 @@ function readSettingsMap(ss) {
   return map;
 }
 
-function buildPricingConfig(settings) {
-  var first = Number(settings.first_sheet_price);
-  var extra = Number(settings.extra_sheet_price);
-  var followDisc = Number(settings.follow_discount);
+function buildPricingConfig(settings, activeEvent) {
+  var first = activeEvent && activeEvent.firstSheetPrice !== undefined ? Number(activeEvent.firstSheetPrice) : Number(settings.first_sheet_price);
+  var extra = activeEvent && activeEvent.extraSheetPrice !== undefined ? Number(activeEvent.extraSheetPrice) : Number(settings.extra_sheet_price);
+  var followDisc = activeEvent && activeEvent.followDiscount !== undefined ? Number(activeEvent.followDiscount) : Number(settings.follow_discount);
   return {
     firstSheetPrice: !isNaN(first) && first >= 0 ? first : 50,
     extraSheetPrice: !isNaN(extra) && extra >= 0 ? extra : 50,
@@ -738,7 +839,7 @@ function buildPricingConfig(settings) {
   };
 }
 
-function readTemplatesList(ss, includeInactive) {
+function readTemplatesList(ss, includeInactive, activeEventId) {
   var sheet = ss.getSheetByName(SHEET_TEMPLATES);
   var defaultList = function () {
     return DEFAULT_TEMPLATES.map(function (t) {
@@ -748,7 +849,8 @@ function readTemplatesList(ss, includeInactive) {
         imageFile: t[2],
         layoutType: t[3],
         isActive: t[4] === 1,
-        displayOrder: t[5]
+        displayOrder: t[5],
+        eventId: 0
       };
     });
   };
@@ -767,14 +869,20 @@ function readTemplatesList(ss, includeInactive) {
     if (isNaN(tid) || tid <= 0) continue;
     var isActiveVal = headers.is_active ? String(row[headers.is_active - 1]).trim() : '1';
     var active = !(isActiveVal === '0' || isActiveVal.toLowerCase() === 'false');
-    if (!includeInactive && !active) continue;
+    var tplEventId = headers.event_id ? Number(row[headers.event_id - 1] || 0) : 0;
+    if (isNaN(tplEventId) || tplEventId < 0) tplEventId = 0;
+    if (!includeInactive) {
+      if (!active) continue;
+      if (tplEventId > 0 && activeEventId > 0 && tplEventId !== activeEventId) continue;
+    }
     list.push({
       templateId: tid,
       codeName: String(headers.code_name ? row[headers.code_name - 1] || tid : tid),
       imageFile: String(headers.image_file ? row[headers.image_file - 1] || ('/templates/tpl_' + tid + '.png') : ('/templates/tpl_' + tid + '.png')),
       layoutType: String(headers.layout_type ? row[headers.layout_type - 1] || 'custom' : 'custom'),
       isActive: active,
-      displayOrder: Number(headers.display_order ? row[headers.display_order - 1] || i : i)
+      displayOrder: Number(headers.display_order ? row[headers.display_order - 1] || i : i),
+      eventId: tplEventId
     });
   }
   if (list.length === 0 && !includeInactive) {
@@ -786,7 +894,7 @@ function readTemplatesList(ss, includeInactive) {
   return list;
 }
 
-function readQueuesByDate(ss, dateKey) {
+function readQueuesByDate(ss, dateKey, activeEventId) {
   var sheet = ss.getSheetByName(SHEET_QUEUES);
   if (!sheet || sheet.getLastRow() <= 1) return [];
   var values = sheet.getDataRange().getValues();
@@ -799,6 +907,11 @@ function readQueuesByDate(ss, dateKey) {
     var row = values[i];
     var rowDate = String(cell(row, 'date_key', '')).trim();
     if (rowDate !== dateKey) continue;
+    var rowEventId = Number(cell(row, 'event_id', 0) || 0);
+    if (activeEventId > 0) {
+      if (rowEventId > 0 && rowEventId !== activeEventId) continue;
+      if (rowEventId === 0 && activeEventId !== 1) continue;
+    }
     items.push(formatQueueOut({
       queue_id: cell(row, 'queue_id', ''),
       queue_number: cell(row, 'queue_number', ''),
@@ -820,7 +933,9 @@ function readQueuesByDate(ss, dateKey) {
       cut_option: cell(row, 'cut_option', 'cut'),
       is_followed: cell(row, 'is_followed', 'false'),
       discount_amount: cell(row, 'discount_amount', 0),
-      template_items_json: cell(row, 'template_items_json', '')
+      template_items_json: cell(row, 'template_items_json', ''),
+      event_id: cell(row, 'event_id', 0),
+      event_name: cell(row, 'event_name', '')
     }));
   }
   return items;
@@ -864,7 +979,9 @@ function formatQueueOut(r) {
     notes: String(r.notes || ''),
     createdAt: String(r.created_at || ''),
     shootingAt: String(r.shooting_at || ''),
-    completedAt: String(r.completed_at || '')
+    completedAt: String(r.completed_at || ''),
+    eventId: Number(r.event_id || 0),
+    eventName: String(r.event_name || '')
   };
 }
 
@@ -916,4 +1033,174 @@ function jsonOut(obj) {
   return ContentService
     .createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+function ensureDefaultEvent(ss, settings) {
+  var eSheet = ss.getSheetByName(SHEET_EVENTS) || ss.insertSheet(SHEET_EVENTS);
+  ensureHeaders(eSheet, EVENT_HEADERS);
+  if (eSheet.getLastRow() <= 1) {
+    var first = Number(settings.first_sheet_price);
+    var extra = Number(settings.extra_sheet_price);
+    var follow = Number(settings.follow_discount);
+    eSheet.appendRow([
+      1,
+      'Default Event',
+      !isNaN(first) && first >= 0 ? first : 50,
+      !isNaN(extra) && extra >= 0 ? extra : 50,
+      !isNaN(follow) && follow >= 0 ? follow : 10,
+      String(settings.slip_folder_id || '').trim(),
+      new Date().toISOString()
+    ]);
+  }
+  return eSheet;
+}
+
+function readEventsList(ss) {
+  var eSheet = ss.getSheetByName(SHEET_EVENTS);
+  if (!eSheet || eSheet.getLastRow() <= 1) {
+    eSheet = ensureDefaultEvent(ss, readSettingsMap(ss));
+  }
+  var values = eSheet.getDataRange().getValues();
+  var h = getHeaderMap(eSheet);
+  var list = [];
+  for (var i = 1; i < values.length; i++) {
+    var row = values[i];
+    var eid = Number(h.event_id ? row[h.event_id - 1] : 0);
+    if (isNaN(eid) || eid <= 0) continue;
+    list.push({
+      eventId: eid,
+      eventName: String(h.event_name ? row[h.event_name - 1] || ('Event #' + eid) : ('Event #' + eid)),
+      firstSheetPrice: Number(h.first_sheet_price ? row[h.first_sheet_price - 1] : 50),
+      extraSheetPrice: Number(h.extra_sheet_price ? row[h.extra_sheet_price - 1] : 50),
+      followDiscount: Number(h.follow_discount ? row[h.follow_discount - 1] : 10),
+      slipFolderId: String(h.slip_folder_id ? row[h.slip_folder_id - 1] || '' : '').trim(),
+      createdAt: String(h.created_at ? row[h.created_at - 1] || '' : '')
+    });
+  }
+  list.sort(function (a, b) { return a.eventId - b.eventId; });
+  return list;
+}
+
+function getActiveEvent(ss, settings) {
+  var events = readEventsList(ss);
+  var targetId = Number(settings.active_event_id || 1);
+  for (var i = 0; i < events.length; i++) {
+    if (events[i].eventId === targetId) return events[i];
+  }
+  return events[0];
+}
+
+function handleSaveEvent(ss, settings, req) {
+  var eventName = String(req.eventName || '').trim().slice(0, 60);
+  if (!eventName) {
+    return jsonOut({ status: 'error', msg: 'invalid_event_name' });
+  }
+  var first = Number(req.firstSheetPrice !== undefined ? req.firstSheetPrice : settings.first_sheet_price || 50);
+  var extra = Number(req.extraSheetPrice !== undefined ? req.extraSheetPrice : settings.extra_sheet_price || 50);
+  var followDisc = Number(req.followDiscount !== undefined ? req.followDiscount : settings.follow_discount || 10);
+  if (isNaN(first) || first < 0 || isNaN(extra) || extra < 0 || isNaN(followDisc) || followDisc < 0) {
+    return jsonOut({ status: 'error', msg: 'invalid_amount' });
+  }
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) {
+    return jsonOut({ status: 'error', msg: 'server_busy_try_again' });
+  }
+  try {
+    var eSheet = ensureDefaultEvent(ss, settings);
+    var headers = getHeaderMap(eSheet);
+    var eid = parseInt(req.eventId, 10);
+    var rowIdx = !isNaN(eid) && eid > 0 ? findRowByColumn(eSheet, headers.event_id, String(eid)) : -1;
+
+    if (rowIdx !== -1) {
+      if (headers.event_name) eSheet.getRange(rowIdx, headers.event_name).setValue(eventName);
+      if (headers.first_sheet_price) eSheet.getRange(rowIdx, headers.first_sheet_price).setValue(Math.round(first));
+      if (headers.extra_sheet_price) eSheet.getRange(rowIdx, headers.extra_sheet_price).setValue(Math.round(extra));
+      if (headers.follow_discount) eSheet.getRange(rowIdx, headers.follow_discount).setValue(Math.round(followDisc));
+    } else {
+      var values = eSheet.getDataRange().getValues();
+      var maxId = 0;
+      for (var i = 1; i < values.length; i++) {
+        var rId = Number(values[i][headers.event_id - 1] || 0);
+        if (rId > maxId) maxId = rId;
+      }
+      var nextId = maxId + 1;
+      appendRowSafely(eSheet, headers, {
+        event_id: nextId,
+        event_name: eventName,
+        first_sheet_price: Math.round(first),
+        extra_sheet_price: Math.round(extra),
+        follow_discount: Math.round(followDisc),
+        slip_folder_id: '',
+        created_at: new Date().toISOString()
+      });
+    }
+
+    var activeEvent = getActiveEvent(ss, settings);
+    if (activeEvent && rowIdx !== -1 && activeEvent.eventId === eid) {
+      var sSheet = ss.getSheetByName(SHEET_SETTINGS);
+      if (sSheet) {
+        upsertSettingValue(sSheet, 'first_sheet_price', String(Math.round(first)), '');
+        upsertSettingValue(sSheet, 'extra_sheet_price', String(Math.round(extra)), '');
+        upsertSettingValue(sSheet, 'follow_discount', String(Math.round(followDisc)), '');
+      }
+    }
+
+    var refreshedSettings = readSettingsMap(ss);
+    var refreshedActive = getActiveEvent(ss, refreshedSettings);
+    return jsonOut({
+      status: 'success',
+      activeEvent: refreshedActive,
+      events: readEventsList(ss),
+      pricing: buildPricingConfig(refreshedSettings, refreshedActive)
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleSetActiveEvent(ss, req) {
+  var eid = parseInt(req.eventId, 10);
+  if (isNaN(eid) || eid <= 0) {
+    return jsonOut({ status: 'error', msg: 'invalid_event' });
+  }
+  var events = readEventsList(ss);
+  var target = null;
+  for (var i = 0; i < events.length; i++) {
+    if (events[i].eventId === eid) {
+      target = events[i];
+      break;
+    }
+  }
+  if (!target) {
+    return jsonOut({ status: 'error', msg: 'invalid_event' });
+  }
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) {
+    return jsonOut({ status: 'error', msg: 'server_busy_try_again' });
+  }
+  try {
+    var sSheet = ss.getSheetByName(SHEET_SETTINGS) || ss.insertSheet(SHEET_SETTINGS);
+    ensureHeaders(sSheet, SETTINGS_HEADERS);
+    upsertSettingValue(sSheet, 'active_event_id', String(target.eventId), 'ID ของอีเวนต์ที่กำลังเปิดใช้งานอยู่');
+    upsertSettingValue(sSheet, 'first_sheet_price', String(Math.round(target.firstSheetPrice)), '');
+    upsertSettingValue(sSheet, 'extra_sheet_price', String(Math.round(target.extraSheetPrice)), '');
+    upsertSettingValue(sSheet, 'follow_discount', String(Math.round(target.followDiscount)), '');
+
+    var updatedSettings = readSettingsMap(ss);
+    var targetDate = getTodayKey();
+    var queues = readQueuesByDate(ss, targetDate, target.eventId);
+    return jsonOut({
+      status: 'success',
+      activeEvent: target,
+      events: events,
+      pricing: buildPricingConfig(updatedSettings, target),
+      templates: readTemplatesList(ss, true, target.eventId),
+      queues: queues,
+      summary: buildQueueSummary(queues)
+    });
+  } finally {
+    lock.releaseLock();
+  }
 }

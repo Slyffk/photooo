@@ -9,6 +9,16 @@ export interface PricingConfig {
   followDiscount: number;
 }
 
+export interface EventItem {
+  eventId: number;
+  eventName: string;
+  firstSheetPrice: number;
+  extraSheetPrice: number;
+  followDiscount: number;
+  slipFolderId?: string;
+  createdAt?: string;
+}
+
 export interface TemplateOption {
   templateId: number;
   codeName: string;
@@ -16,6 +26,7 @@ export interface TemplateOption {
   layoutType: string;
   isActive: boolean;
   displayOrder: number;
+  eventId?: number;
 }
 
 export interface TemplateOrderItem {
@@ -46,6 +57,8 @@ export interface QueueItem {
   createdAt: string;
   shootingAt: string;
   completedAt: string;
+  eventId?: number;
+  eventName?: string;
 }
 
 export interface QueueSummary {
