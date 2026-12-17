@@ -356,6 +356,8 @@ export const CustomerDisplayScreen: React.FC = () => {
               className={`text-[13rem] leading-none font-black text-white animate-pop ${
                 activeTheme === 'christmas'
                   ? 'drop-shadow-[0_12px_40px_rgba(185,28,28,0.95)]'
+                  : activeTheme === 'graduation'
+                  ? 'drop-shadow-[0_12px_40px_rgba(167,139,250,0.95)]'
                   : 'drop-shadow-[0_12px_40px_rgba(249,115,22,0.95)]'
               }`}
             >

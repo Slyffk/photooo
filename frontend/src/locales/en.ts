@@ -192,6 +192,7 @@ export const en = {
 
   // Themes
   themeChristmas: 'Winter Christmas',
+  themeGraduation: 'Pastel Graduation',
   themeIschool: 'iSchool Orange',
   themePaper: 'Cute Paper',
 

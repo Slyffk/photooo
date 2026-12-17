@@ -15,7 +15,7 @@ import { SessionCompleteScreen } from './components/kiosk/SessionCompleteScreen'
 import { CustomerDisplayScreen } from './components/kiosk/CustomerDisplayScreen';
 import { AdminLoginModal } from './components/admin/AdminLoginModal';
 import { AdminLayout } from './components/admin/AdminLayout';
-import { AlertCircle, X, Snowflake } from 'lucide-react';
+import { AlertCircle, X, Snowflake, Sparkles } from 'lucide-react';
 
 const WINTER_FLAKES = Array.from({ length: 16 }, (_, i) => ({
   left: `${(i * 6.3 + (i % 3) * 1.5) % 98}%`,
@@ -60,6 +60,8 @@ const KioskApp: React.FC = () => {
       className={`relative w-screen h-screen flex flex-col overflow-hidden font-sans transition-colors duration-200 ${
         theme === 'christmas'
           ? 'theme-christmas-bg'
+          : theme === 'graduation'
+          ? 'theme-graduation-bg'
           : theme === 'paper'
           ? 'theme-paper-bg'
           : 'bg-ischool-50'
@@ -72,6 +74,31 @@ const KioskApp: React.FC = () => {
             <Snowflake
               key={idx}
               className="winter-flake text-sky-200/80"
+              style={{
+                left: flake.left,
+                width: `${flake.size}px`,
+                height: `${flake.size}px`,
+                animationDuration: flake.duration,
+                animationDelay: flake.delay
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Subtle Pastel Graduation Sparkles behind cards (disabled during active camera framing) */}
+      {theme === 'graduation' && screen !== 'CAMERA' && (
+        <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden z-0">
+          {WINTER_FLAKES.map((flake, idx) => (
+            <Sparkles
+              key={idx}
+              className={`grad-sparkle ${
+                idx % 3 === 0
+                  ? 'text-violet-300/80'
+                  : idx % 3 === 1
+                  ? 'text-pink-300/80'
+                  : 'text-amber-300/80'
+              }`}
               style={{
                 left: flake.left,
                 width: `${flake.size}px`,

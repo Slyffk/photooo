@@ -1,5 +1,5 @@
 import React from 'react';
-import { Shield, RotateCcw, Tv, Palette, Snowflake } from 'lucide-react';
+import { Shield, RotateCcw, Tv, Palette, Snowflake, GraduationCap } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useKiosk } from '../../context/KioskContext';
@@ -11,6 +11,15 @@ export const KioskHeader: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
   const { screen, session, resetToHome } = useKiosk();
   const { setIsAdminOpen } = useAdmin();
+
+  const themeLabel =
+    theme === 'christmas'
+      ? t.themeChristmas
+      : theme === 'graduation'
+      ? t.themeGraduation
+      : theme === 'paper'
+      ? t.themePaper
+      : t.themeIschool;
 
   return (
     <header className="w-full px-8 py-5 flex items-center justify-between select-none z-20">
@@ -58,17 +67,17 @@ export const KioskHeader: React.FC = () => {
         <button
           onClick={toggleTheme}
           className="paper-card flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-200 text-xs font-bold transition-colors cursor-pointer active:scale-95"
-          title={theme === 'christmas' ? t.themeChristmas : theme === 'paper' ? t.themePaper : t.themeIschool}
-          aria-label={theme === 'christmas' ? t.themeChristmas : theme === 'paper' ? t.themePaper : t.themeIschool}
+          title={themeLabel}
+          aria-label={themeLabel}
         >
           {theme === 'christmas' ? (
             <Snowflake className="w-4 h-4 text-sky-600" />
+          ) : theme === 'graduation' ? (
+            <GraduationCap className="w-4 h-4 text-violet-500" />
           ) : (
             <Palette className="w-4 h-4 text-ischool-600" />
           )}
-          <span className="hidden lg:inline">
-            {theme === 'christmas' ? t.themeChristmas : theme === 'paper' ? t.themePaper : t.themeIschool}
-          </span>
+          <span className="hidden lg:inline">{themeLabel}</span>
         </button>
 
         <button

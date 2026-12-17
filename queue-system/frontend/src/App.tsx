@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { LogOut, Camera, Receipt, Shield } from 'lucide-react';
+import { LogOut, Camera, Receipt, Shield, Palette, Snowflake, GraduationCap } from 'lucide-react';
 import { locales, type Lang } from './locales';
 import { queueApi } from './services/queueApi';
 import { PinGate } from './components/PinGate';
@@ -8,8 +8,21 @@ import { BoothView } from './components/BoothView';
 import { AdminView } from './components/AdminView';
 import type { EventItem, PricingConfig, QueueItem, QueueSummary, StaffRole, TemplateOption } from './types';
 
+type QueueTheme = 'ischool' | 'graduation' | 'christmas' | 'paper';
+const QUEUE_THEME_STORAGE_KEY = 'queue_system_theme_v1';
+const THEME_ORDER: QueueTheme[] = ['ischool', 'graduation', 'christmas', 'paper'];
+
 export const App: React.FC = () => {
   const [lang, setLang] = useState<Lang>('th');
+  const [theme, setTheme] = useState<QueueTheme>(() => {
+    try {
+      const saved = localStorage.getItem(QUEUE_THEME_STORAGE_KEY) as QueueTheme | null;
+      if (saved && THEME_ORDER.includes(saved)) return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return 'ischool';
+  });
   const [pin, setPin] = useState<string>('');
   const [role, setRole] = useState<StaffRole | null>(null);
   const [pricing, setPricing] = useState<PricingConfig>({
@@ -32,6 +45,29 @@ export const App: React.FC = () => {
   const refreshingRef = useRef(false);
 
   const t = locales[lang];
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem(QUEUE_THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme]);
+
+  const toggleTheme = () => {
+    const next = THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length];
+    setTheme(next);
+  };
+
+  const themeLabel =
+    theme === 'graduation'
+      ? t.themeGraduation
+      : theme === 'christmas'
+      ? t.themeChristmas
+      : theme === 'paper'
+      ? t.themePaper
+      : t.themeIschool;
 
   const loadQueues = useCallback(async (activePin: string) => {
     if (!activePin || refreshingRef.current) return;
@@ -105,6 +141,22 @@ export const App: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 flex-shrink-0">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={themeLabel}
+              aria-label={themeLabel}
+              className="min-h-[40px] px-3 rounded-xl bg-brand-50 hover:bg-brand-100 border border-brand-200 text-brand-700 text-xs font-extrabold flex items-center gap-1.5 transition active:scale-95"
+            >
+              {theme === 'graduation' ? (
+                <GraduationCap className="w-4 h-4" />
+              ) : theme === 'christmas' ? (
+                <Snowflake className="w-4 h-4" />
+              ) : (
+                <Palette className="w-4 h-4" />
+              )}
+              <span className="hidden sm:inline">{themeLabel}</span>
+            </button>
             <button
               type="button"
               onClick={() => setLang((l) => (l === 'th' ? 'en' : 'th'))}

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 
-export type AppTheme = 'christmas' | 'paper' | 'ischool';
+export type AppTheme = 'christmas' | 'graduation' | 'paper' | 'ischool';
 
 interface ThemeContextType {
   theme: AppTheme;
@@ -17,7 +17,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   useEffect(() => {
     const saved = localStorage.getItem(STORAGE_KEY) as AppTheme | null;
-    if (saved === 'christmas' || saved === 'ischool' || saved === 'paper') {
+    if (saved === 'christmas' || saved === 'graduation' || saved === 'ischool' || saved === 'paper') {
       setThemeState(saved);
     }
   }, []);
@@ -28,7 +28,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const toggleTheme = () => {
-    const order: AppTheme[] = ['christmas', 'paper', 'ischool'];
+    const order: AppTheme[] = ['christmas', 'graduation', 'paper', 'ischool'];
     const next = order[(order.indexOf(theme) + 1) % order.length];
     setTheme(next);
   };

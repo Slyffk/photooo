@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Camera, Printer, ArrowRight, CheckCircle2, AlertCircle, Snowflake, Users, XCircle } from 'lucide-react';
+import { Camera, Printer, ArrowRight, CheckCircle2, AlertCircle, Snowflake, GraduationCap, Sparkles, Users, XCircle } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useKiosk } from '../../context/KioskContext';
@@ -91,6 +91,12 @@ export const HomeScreen: React.FC = () => {
             <>
               <Snowflake className="w-5 h-5 text-sky-400 absolute top-3 left-3" />
               <Snowflake className="w-4 h-4 text-rose-400 absolute bottom-3 right-3" />
+            </>
+          )}
+          {theme === 'graduation' && (
+            <>
+              <GraduationCap className="w-6 h-6 text-violet-400 absolute top-3 left-3" />
+              <Sparkles className="w-5 h-5 text-pink-400 absolute bottom-3 right-3" />
             </>
           )}
           <img

@@ -12,3 +12,214 @@
 .safe-pb {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
+
+/* Pastel Graduation Theme */
+[data-theme="graduation"] body {
+  background-color: #FDF8FF !important;
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(196, 181, 253, 0.32) 0%, transparent 38%),
+    radial-gradient(circle at 88% 12%, rgba(251, 207, 232, 0.34) 0%, transparent 38%),
+    radial-gradient(circle at 20% 88%, rgba(167, 243, 208, 0.25) 0%, transparent 40%),
+    linear-gradient(160deg, #FDF8FF 0%, #F7F0FF 50%, #FFF5FA 100%) !important;
+  background-attachment: fixed;
+}
+
+[data-theme="graduation"] header {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  backdrop-filter: blur(8px);
+  border-bottom-color: #E9D5FF !important;
+}
+
+[data-theme="graduation"] .bg-brand-600 {
+  background: linear-gradient(135deg, #936FF5 0%, #EC7FB4 100%) !important;
+}
+
+[data-theme="graduation"] .hover\:bg-brand-700:hover {
+  background: linear-gradient(135deg, #7C3AED 0%, #DB2777 100%) !important;
+}
+
+[data-theme="graduation"] .bg-brand-50,
+[data-theme="graduation"] .bg-orange-50,
+[data-theme="graduation"] .bg-amber-50,
+[data-theme="graduation"] .hover\:bg-brand-100:hover {
+  background-color: #F5F3FF !important;
+}
+
+[data-theme="graduation"] .bg-brand-50\/70 {
+  background-color: rgba(245, 243, 255, 0.85) !important;
+}
+
+[data-theme="graduation"] .bg-brand-100,
+[data-theme="graduation"] .bg-amber-100 {
+  background-color: #EDE9FE !important;
+}
+
+[data-theme="graduation"] .text-brand-600,
+[data-theme="graduation"] .text-brand-700,
+[data-theme="graduation"] .text-brand-800,
+[data-theme="graduation"] .text-amber-600,
+[data-theme="graduation"] .text-amber-800 {
+  color: #7C3AED !important;
+}
+
+[data-theme="graduation"] .border-orange-100,
+[data-theme="graduation"] .border-orange-200,
+[data-theme="graduation"] .border-orange-200\/80,
+[data-theme="graduation"] .border-amber-200,
+[data-theme="graduation"] .border-brand-200 {
+  border-color: #E9D5FF !important;
+}
+
+[data-theme="graduation"] .border-brand-300,
+[data-theme="graduation"] .border-brand-400,
+[data-theme="graduation"] .border-brand-500,
+[data-theme="graduation"] .border-brand-600 {
+  border-color: #A78BFA !important;
+}
+
+[data-theme="graduation"] .ring-brand-200 {
+  --tw-ring-color: #DDD6FE !important;
+}
+
+[data-theme="graduation"] .focus\:ring-brand-500:focus {
+  --tw-ring-color: #A78BFA !important;
+}
+
+/* Winter Christmas Theme */
+[data-theme="christmas"] body {
+  background-color: #F4F8FC !important;
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(185, 28, 28, 0.08) 0%, transparent 32%),
+    radial-gradient(circle at 88% 12%, rgba(22, 101, 52, 0.09) 0%, transparent 34%),
+    linear-gradient(180deg, #F8FBFF 0%, #EEF5FC 55%, #E4EFF9 100%) !important;
+  background-attachment: fixed;
+}
+
+[data-theme="christmas"] header {
+  background-color: rgba(255, 255, 255, 0.94) !important;
+  border-bottom-color: #CFE0EE !important;
+}
+
+[data-theme="christmas"] .bg-brand-600 {
+  background-color: #B91C1C !important;
+}
+
+[data-theme="christmas"] .hover\:bg-brand-700:hover {
+  background-color: #991B1B !important;
+}
+
+[data-theme="christmas"] .bg-brand-50,
+[data-theme="christmas"] .bg-orange-50,
+[data-theme="christmas"] .bg-amber-50,
+[data-theme="christmas"] .hover\:bg-brand-100:hover {
+  background-color: #F0FDF4 !important;
+}
+
+[data-theme="christmas"] .bg-brand-50\/70 {
+  background-color: rgba(240, 253, 244, 0.85) !important;
+}
+
+[data-theme="christmas"] .bg-brand-100,
+[data-theme="christmas"] .bg-amber-100 {
+  background-color: #DCFCE7 !important;
+}
+
+[data-theme="christmas"] .text-brand-600,
+[data-theme="christmas"] .text-brand-700,
+[data-theme="christmas"] .text-brand-800,
+[data-theme="christmas"] .text-amber-600,
+[data-theme="christmas"] .text-amber-800 {
+  color: #B91C1C !important;
+}
+
+[data-theme="christmas"] .border-orange-100,
+[data-theme="christmas"] .border-orange-200,
+[data-theme="christmas"] .border-orange-200\/80,
+[data-theme="christmas"] .border-amber-200,
+[data-theme="christmas"] .border-brand-200 {
+  border-color: #CFE0EE !important;
+}
+
+[data-theme="christmas"] .border-brand-300,
+[data-theme="christmas"] .border-brand-400,
+[data-theme="christmas"] .border-brand-500,
+[data-theme="christmas"] .border-brand-600 {
+  border-color: #166534 !important;
+}
+
+[data-theme="christmas"] .ring-brand-200 {
+  --tw-ring-color: #BBF7D0 !important;
+}
+
+[data-theme="christmas"] .focus\:ring-brand-500:focus {
+  --tw-ring-color: #166534 !important;
+}
+
+/* Cute Grid Paper Theme */
+[data-theme="paper"] body {
+  background-color: #FFFFFF !important;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.16) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.16) 1px, transparent 1px) !important;
+  background-size: 26px 26px !important;
+}
+
+[data-theme="paper"] header {
+  border-bottom-width: 2px !important;
+  border-bottom-color: #334155 !important;
+}
+
+[data-theme="paper"] .bg-brand-600 {
+  background-color: #EC4899 !important;
+}
+
+[data-theme="paper"] .hover\:bg-brand-700:hover {
+  background-color: #DB2777 !important;
+}
+
+[data-theme="paper"] .bg-brand-50,
+[data-theme="paper"] .bg-orange-50,
+[data-theme="paper"] .bg-amber-50,
+[data-theme="paper"] .hover\:bg-brand-100:hover {
+  background-color: #FDF2F8 !important;
+}
+
+[data-theme="paper"] .bg-brand-50\/70 {
+  background-color: rgba(253, 242, 248, 0.85) !important;
+}
+
+[data-theme="paper"] .bg-brand-100,
+[data-theme="paper"] .bg-amber-100 {
+  background-color: #FCE7F3 !important;
+}
+
+[data-theme="paper"] .text-brand-600,
+[data-theme="paper"] .text-brand-700,
+[data-theme="paper"] .text-brand-800,
+[data-theme="paper"] .text-amber-600,
+[data-theme="paper"] .text-amber-800 {
+  color: #BE185D !important;
+}
+
+[data-theme="paper"] .border-orange-100,
+[data-theme="paper"] .border-orange-200,
+[data-theme="paper"] .border-orange-200\/80,
+[data-theme="paper"] .border-amber-200,
+[data-theme="paper"] .border-brand-200 {
+  border-color: #CBD5E1 !important;
+}
+
+[data-theme="paper"] .border-brand-300,
+[data-theme="paper"] .border-brand-400,
+[data-theme="paper"] .border-brand-500,
+[data-theme="paper"] .border-brand-600 {
+  border-color: #334155 !important;
+}
+
+[data-theme="paper"] .ring-brand-200 {
+  --tw-ring-color: #FBCFE8 !important;
+}
+
+[data-theme="paper"] .focus\:ring-brand-500:focus {
+  --tw-ring-color: #EC4899 !important;
+}

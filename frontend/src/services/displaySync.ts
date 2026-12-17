@@ -18,7 +18,7 @@ export interface DisplaySyncState {
   qrDataUrl?: string;
   isComposing?: boolean;
   mirror?: boolean;
-  theme?: 'christmas' | 'paper' | 'ischool';
+  theme?: 'christmas' | 'graduation' | 'paper' | 'ischool';
   cameraDeviceId?: string;
   requestCameraYield?: boolean;
   relayFrameDataUrl?: string;
