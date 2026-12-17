@@ -192,7 +192,7 @@ export const th = {
 
   // Themes
   themeChristmas: 'คริสต์มาสหน้าหนาว',
-  themeGraduation: 'รับปริญญาพาสเทล',
+  themeGraduation: 'ธีมพาสเทล',
   themeIschool: 'ธีม iSchool ส้ม',
   themePaper: 'ธีมกระดาษน่ารัก',
 

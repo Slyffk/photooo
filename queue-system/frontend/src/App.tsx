@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { LogOut, Camera, Receipt, Shield, Palette, Snowflake, GraduationCap } from 'lucide-react';
+import { LogOut, Camera, Receipt, Shield, Palette, Snowflake, Sparkles } from 'lucide-react';
 import { locales, type Lang } from './locales';
 import { queueApi } from './services/queueApi';
 import { PinGate } from './components/PinGate';
@@ -149,7 +149,7 @@ export const App: React.FC = () => {
               className="min-h-[40px] px-3 rounded-xl bg-brand-50 hover:bg-brand-100 border border-brand-200 text-brand-700 text-xs font-extrabold flex items-center gap-1.5 transition active:scale-95"
             >
               {theme === 'graduation' ? (
-                <GraduationCap className="w-4 h-4" />
+                <Sparkles className="w-4 h-4" />
               ) : theme === 'christmas' ? (
                 <Snowflake className="w-4 h-4" />
               ) : (

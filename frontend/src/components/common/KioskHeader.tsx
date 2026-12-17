@@ -1,5 +1,5 @@
 import React from 'react';
-import { Shield, RotateCcw, Tv, Palette, Snowflake, GraduationCap } from 'lucide-react';
+import { Shield, RotateCcw, Tv, Palette, Snowflake, Sparkles } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useKiosk } from '../../context/KioskContext';
@@ -73,7 +73,7 @@ export const KioskHeader: React.FC = () => {
           {theme === 'christmas' ? (
             <Snowflake className="w-4 h-4 text-sky-600" />
           ) : theme === 'graduation' ? (
-            <GraduationCap className="w-4 h-4 text-violet-500" />
+            <Sparkles className="w-4 h-4 text-violet-500" />
           ) : (
             <Palette className="w-4 h-4 text-ischool-600" />
           )}
