@@ -150,7 +150,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
     setEditItems((prev) =>
       prev.map((it) =>
         it.templateId === templateId
-          ? { ...it, copies: Math.max(1, Math.min(4, it.copies + delta)) }
+          ? { ...it, copies: Math.max(1, it.copies + delta) }
           : it
       )
     );

@@ -157,7 +157,7 @@ export const CashierView: React.FC<CashierViewProps> = ({
     setSelectedItems((prev) =>
       prev.map((it) =>
         it.templateId === templateId
-          ? { ...it, copies: Math.max(1, Math.min(4, it.copies + delta)) }
+          ? { ...it, copies: Math.max(1, it.copies + delta) }
           : it
       )
     );
@@ -528,7 +528,6 @@ export const CashierView: React.FC<CashierViewProps> = ({
                         <button
                           type="button"
                           onClick={() => updateItemCopies(it.templateId, 1)}
-                          disabled={it.copies >= 4}
                           className="w-11 h-11 rounded-xl bg-white border border-slate-300 text-slate-700 flex items-center justify-center disabled:opacity-30 active:scale-95"
                         >
                           <Plus className="w-4 h-4" />
