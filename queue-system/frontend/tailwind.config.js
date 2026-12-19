@@ -5,19 +5,23 @@ export default {
     extend: {
       colors: {
         brand: {
-          50: '#FFF7ED',
-          100: '#FFEDD5',
-          200: '#FED7AA',
-          400: '#FB923C',
-          500: '#F97316',
-          600: '#EA580C',
-          700: '#C2410C',
-          800: '#9A3412',
+          50: '#FFF1EC',
+          100: '#FFE1D6',
+          200: '#FFC2AD',
+          400: '#F27D52',
+          500: '#E85D2A',
+          600: '#E85D2A',
+          700: '#C94B1D',
+          800: '#9E3A16',
           900: '#7C2D12'
-        }
+        },
+        ink: '#18181B',
+        surface: '#FFFFFF',
+        canvas: '#F4F4F5',
+        line: '#E4E4E7'
       },
       fontFamily: {
-        sans: ['Plus Jakarta Sans', 'Prompt', 'system-ui', 'sans-serif']
+        sans: ['Plus Jakarta Sans', 'Noto Sans Thai', 'system-ui', 'sans-serif']
       }
     }
   },

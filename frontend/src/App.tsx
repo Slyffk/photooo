@@ -55,62 +55,7 @@ const KioskApp: React.FC = () => {
   }, [screen, language, template, finalPhoto, capturedPhotos, isLoading, theme]);
 
   return (
-    <div
-      data-theme={theme}
-      className={`relative w-screen h-screen flex flex-col overflow-hidden font-sans transition-colors duration-200 ${
-        theme === 'christmas'
-          ? 'theme-christmas-bg'
-          : theme === 'graduation'
-          ? 'theme-graduation-bg'
-          : theme === 'paper'
-          ? 'theme-paper-bg'
-          : 'bg-ischool-50'
-      }`}
-    >
-      {/* Subtle CSS Winter Snowfall behind cards (disabled during active camera framing) */}
-      {theme === 'christmas' && screen !== 'CAMERA' && (
-        <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden z-0">
-          {WINTER_FLAKES.map((flake, idx) => (
-            <Snowflake
-              key={idx}
-              className="winter-flake text-sky-200/80"
-              style={{
-                left: flake.left,
-                width: `${flake.size}px`,
-                height: `${flake.size}px`,
-                animationDuration: flake.duration,
-                animationDelay: flake.delay
-              }}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* Subtle Pastel Graduation Sparkles behind cards (disabled during active camera framing) */}
-      {theme === 'graduation' && screen !== 'CAMERA' && (
-        <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden z-0">
-          {WINTER_FLAKES.map((flake, idx) => (
-            <Sparkles
-              key={idx}
-              className={`grad-sparkle ${
-                idx % 3 === 0
-                  ? 'text-violet-300/80'
-                  : idx % 3 === 1
-                  ? 'text-pink-300/80'
-                  : 'text-amber-300/80'
-              }`}
-              style={{
-                left: flake.left,
-                width: `${flake.size}px`,
-                height: `${flake.size}px`,
-                animationDuration: flake.duration,
-                animationDelay: flake.delay
-              }}
-            />
-          ))}
-        </div>
-      )}
-
+    <div className="relative w-screen h-screen flex flex-col overflow-hidden font-sans bg-canvas text-ink">
       {/* Kiosk Navigation Header */}
       <KioskHeader />
 

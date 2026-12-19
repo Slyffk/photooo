@@ -344,7 +344,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
         </div>
 
         {/* Right Detail / Action Card */}
-        <div className="lg:col-span-7 bg-white rounded-3xl border border-orange-200/80 p-5 flex flex-col justify-between gap-4">
+        <div className="lg:col-span-7 bg-surface rounded-xl border border-line p-5 flex flex-col justify-between gap-4">
           {!selectedQueue ? (
             <div className="flex-1 flex items-center justify-center text-slate-400 font-bold text-sm py-16">
               {t.selectCustomerHint}

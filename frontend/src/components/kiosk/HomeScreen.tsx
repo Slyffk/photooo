@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Camera, Printer, ArrowRight, CheckCircle2, AlertCircle, Snowflake, GraduationCap, Sparkles, Users, XCircle } from 'lucide-react';
+import { Camera, Printer, ArrowRight, Users, XCircle } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useKiosk } from '../../context/KioskContext';
@@ -86,59 +86,68 @@ export const HomeScreen: React.FC = () => {
   }, []);
 
   return (
-    <div className="flex-1 flex flex-col items-center justify-between px-8 py-10 max-w-5xl mx-auto w-full select-none">
-      {/* Brand Hero */}
-      <div className="text-center my-auto flex flex-col items-center animate-pop">
-        <div className="relative paper-card bg-white px-8 py-6 rounded-3xl border border-neutral-200 mb-6 flex items-center justify-center">
-          {theme === 'christmas' && (
-            <>
-              <Snowflake className="w-5 h-5 text-sky-400 absolute top-3 left-3" />
-              <Snowflake className="w-4 h-4 text-rose-400 absolute bottom-3 right-3" />
-            </>
-          )}
-          {theme === 'graduation' && (
-            <>
-              <GraduationCap className="w-6 h-6 text-violet-400 absolute top-3 left-3" />
-              <Sparkles className="w-5 h-5 text-pink-400 absolute bottom-3 right-3" />
-            </>
-          )}
-          <img
-            src="/logos/logo_ischool_x_mobilib.png"
-            alt={t.homeTitle}
-            className="h-28 md:h-36 w-auto object-contain"
-          />
+    <div className="flex-1 w-full max-w-7xl mx-auto px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch select-none overflow-hidden">
+      {/* Left 60%: Brand Hero & Hardware Strip */}
+      <div className={`${queueCfg && pendingQueues.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'} flex flex-col justify-between gap-6 bg-surface border border-line rounded-xl p-8`}>
+        <div className="text-center my-auto flex flex-col items-center">
+          <div className="bg-surface px-8 py-6 rounded-xl border border-line mb-6 flex items-center justify-center">
+            <img
+              src="/logos/logo_ischool_x_mobilib.png"
+              alt={t.homeTitle}
+              className="h-24 md:h-32 w-auto object-contain"
+            />
+          </div>
+
+          <p className="text-lg md:text-xl text-neutral-600 font-medium max-w-xl leading-relaxed mb-8">
+            {t.homeSubtitle}
+          </p>
+
+          {/* Large Touch Start Button */}
+          <TouchButton
+            onClick={startNewSession}
+            disabled={isLoading}
+            variant="primary"
+            size="xl"
+            className="w-full max-w-sm py-5 text-xl tracking-wide gap-3 rounded-xl"
+            icon={<ArrowRight className="w-6 h-6" />}
+          >
+            {isLoading ? t.loading : t.start}
+          </TouchButton>
+
+          <p className="text-xs font-semibold text-neutral-500 mt-4">
+            {t.homeTouchInstruction}
+          </p>
         </div>
 
-        <p className="text-xl md:text-2xl text-neutral-600 font-medium max-w-2xl leading-relaxed mb-10">
-          {t.homeSubtitle}
-        </p>
-
-        {/* Large Touch Start Button */}
-        <TouchButton
-          onClick={startNewSession}
-          disabled={isLoading}
-          variant="primary"
-          size="xl"
-          className="w-full max-w-md py-7 text-2xl tracking-wide gap-4 active:scale-95"
-          icon={<ArrowRight className="w-8 h-8" />}
-        >
-          {isLoading ? t.loading : t.start}
-        </TouchButton>
-
-        <p className="text-sm font-semibold text-neutral-500 mt-5">
-          {t.homeTouchInstruction}
-        </p>
+        {/* Docked Hardware Strip inside Left Column */}
+        <div className="border-t border-line pt-4 flex items-center justify-center gap-8 text-xs font-bold">
+          <div className="flex items-center gap-2.5">
+            <Camera className={`w-4 h-4 ${cameraReady ? 'text-emerald-700' : 'text-amber-700'}`} />
+            <span className="text-neutral-500">{t.systemStatusCamera}:</span>
+            <span className={cameraReady ? 'text-emerald-700' : 'text-amber-700'}>
+              {cameraReady ? t.systemStatusReady : t.systemStatusOffline}
+            </span>
+          </div>
+          <div className="h-4 w-px bg-line" />
+          <div className="flex items-center gap-2.5">
+            <Printer className={`w-4 h-4 ${printerReady ? 'text-emerald-700' : 'text-amber-700'}`} />
+            <span className="text-neutral-500">{t.systemStatusPrinter}:</span>
+            <span className={printerReady ? 'text-emerald-700' : 'text-amber-700'}>
+              {printerReady ? t.systemStatusReady : t.systemStatusOffline}
+            </span>
+          </div>
+        </div>
       </div>
 
-      {/* Right-side Floating Queue Overlay (when configured in Admin Settings) */}
+      {/* Right 40%: Docked Queue Panel (Zero Overlap) */}
       {queueCfg && pendingQueues.length > 0 && (
-        <div className="fixed right-4 top-20 bottom-6 w-80 sm:w-96 z-20 flex flex-col bg-white/95 backdrop-blur-md border-2 border-amber-300 rounded-3xl shadow-xl overflow-hidden">
-          <div className="px-4 py-3 bg-amber-50 border-b border-amber-200 flex items-center justify-between">
-            <div className="flex items-center gap-2 font-black text-amber-900 text-sm">
+        <div className="lg:col-span-5 flex flex-col bg-surface border border-line rounded-xl overflow-hidden max-h-[calc(100vh-120px)]">
+          <div className="px-4 py-3 border-b border-line flex items-center justify-between bg-canvas">
+            <div className="flex items-center gap-2 font-extrabold text-ink text-sm">
               <Users className="w-4 h-4" />
               <span>คิวรอถ่าย ({pendingQueues.length})</span>
             </div>
-            <span className="text-[11px] font-bold text-amber-700">อัปเดตอัตโนมัติ</span>
+            <span className="text-[11px] font-bold text-neutral-500">อัปเดตทุก 10 วิ</span>
           </div>
 
           <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
@@ -152,10 +161,10 @@ export const HomeScreen: React.FC = () => {
               return (
                 <div
                   key={q.queueId}
-                  className={`rounded-2xl border p-3 space-y-2 ${
+                  className={`rounded-xl border p-3.5 space-y-2.5 ${
                     q.status === 'shooting'
-                      ? 'bg-emerald-50/70 border-emerald-300'
-                      : 'bg-white border-neutral-200'
+                      ? 'bg-[#FFF1EC] border-[#E85D2A]'
+                      : 'bg-surface border-line'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -218,57 +227,6 @@ export const HomeScreen: React.FC = () => {
           </div>
         </div>
       )}
-
-      {/* System Hardware Readiness Indicator */}
-      <div className="paper-card w-full max-w-xl bg-white rounded-2xl p-4 border border-neutral-200 flex items-center justify-around text-sm font-semibold">
-        {/* Camera Indicator */}
-        <div className="flex items-center gap-3">
-          <div className={`p-2 rounded-xl ${cameraReady ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
-            <Camera className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="text-xs text-neutral-400 uppercase tracking-wider">{t.systemStatusCamera}</div>
-            <div className="flex items-center gap-1.5 text-neutral-800 font-bold">
-              {cameraReady ? (
-                <>
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <span>{t.systemStatusReady}</span>
-                </>
-              ) : (
-                <>
-                  <AlertCircle className="w-4 h-4 text-amber-600" />
-                  <span>{t.systemStatusOffline}</span>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="h-8 w-px bg-cream-200" />
-
-        {/* Printer Indicator */}
-        <div className="flex items-center gap-3">
-          <div className={`p-2 rounded-xl ${printerReady ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
-            <Printer className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="text-xs text-neutral-400 uppercase tracking-wider">{t.systemStatusPrinter}</div>
-            <div className="flex items-center gap-1.5 text-neutral-800 font-bold">
-              {printerReady ? (
-                <>
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <span>{t.systemStatusReady}</span>
-                </>
-              ) : (
-                <>
-                  <AlertCircle className="w-4 h-4 text-amber-600" />
-                  <span>{t.systemStatusOffline}</span>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
   );
 };

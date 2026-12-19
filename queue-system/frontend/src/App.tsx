@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { LogOut, Camera, Receipt, Shield, Palette, Snowflake, Sparkles } from 'lucide-react';
+import { LogOut, Camera, Receipt, Shield } from 'lucide-react';
 import { locales, type Lang } from './locales';
 import { queueApi } from './services/queueApi';
 import { PinGate } from './components/PinGate';
@@ -10,21 +10,8 @@ import type { EventItem, PricingConfig, QueueItem, QueueSummary, StaffRole, Temp
 
 const STORAGE_PIN_KEY = 'photobooth_queue_saved_pin';
 
-type QueueTheme = 'ischool' | 'graduation' | 'christmas' | 'paper';
-const QUEUE_THEME_STORAGE_KEY = 'queue_system_theme_v1';
-const THEME_ORDER: QueueTheme[] = ['ischool', 'graduation', 'christmas', 'paper'];
-
 export const App: React.FC = () => {
   const [lang, setLang] = useState<Lang>('th');
-  const [theme, setTheme] = useState<QueueTheme>(() => {
-    try {
-      const saved = localStorage.getItem(QUEUE_THEME_STORAGE_KEY) as QueueTheme | null;
-      if (saved && THEME_ORDER.includes(saved)) return saved;
-    } catch {
-      // Ignore storage errors
-    }
-    return 'ischool';
-  });
   const [pin, setPin] = useState<string>('');
   const [role, setRole] = useState<StaffRole | null>(null);
   const [pricing, setPricing] = useState<PricingConfig>({
@@ -70,29 +57,6 @@ export const App: React.FC = () => {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    try {
-      localStorage.setItem(QUEUE_THEME_STORAGE_KEY, theme);
-    } catch {
-      // Ignore storage errors
-    }
-  }, [theme]);
-
-  const toggleTheme = () => {
-    const next = THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length];
-    setTheme(next);
-  };
-
-  const themeLabel =
-    theme === 'graduation'
-      ? t.themeGraduation
-      : theme === 'christmas'
-      ? t.themeChristmas
-      : theme === 'paper'
-      ? t.themePaper
-      : t.themeIschool;
 
   const loadQueues = useCallback(async (activePin: string) => {
     if (!activePin || refreshingRef.current) return;
@@ -142,7 +106,7 @@ export const App: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col">
       {/* Compact Header */}
-      <header className="bg-white border-b border-orange-200 px-4 py-3 sticky top-0 z-30">
+      <header className="bg-surface border-b border-line px-4 py-3 sticky top-0 z-30">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center flex-shrink-0">
@@ -155,7 +119,7 @@ export const App: React.FC = () => {
               )}
             </div>
             <div className="min-w-0">
-              <div className="font-extrabold text-slate-900 text-base leading-tight truncate">
+              <div className="font-extrabold text-ink text-base leading-tight truncate">
                 {t.appTitle}
               </div>
               <div className="text-xs font-bold text-brand-700 truncate">
@@ -174,24 +138,8 @@ export const App: React.FC = () => {
           <div className="flex items-center gap-2 flex-shrink-0">
             <button
               type="button"
-              onClick={toggleTheme}
-              title={themeLabel}
-              aria-label={themeLabel}
-              className="min-h-[40px] px-3 rounded-xl bg-brand-50 hover:bg-brand-100 border border-brand-200 text-brand-700 text-xs font-extrabold flex items-center gap-1.5 transition active:scale-95"
-            >
-              {theme === 'graduation' ? (
-                <Sparkles className="w-4 h-4" />
-              ) : theme === 'christmas' ? (
-                <Snowflake className="w-4 h-4" />
-              ) : (
-                <Palette className="w-4 h-4" />
-              )}
-              <span className="hidden sm:inline">{themeLabel}</span>
-            </button>
-            <button
-              type="button"
               onClick={() => setLang((l) => (l === 'th' ? 'en' : 'th'))}
-              className="min-h-[40px] px-3 rounded-xl bg-slate-100 text-slate-700 text-xs font-extrabold"
+              className="min-h-[40px] px-3 rounded-xl bg-canvas border border-line text-ink text-xs font-extrabold"
             >
               {lang === 'th' ? 'EN' : 'ไทย'}
             </button>

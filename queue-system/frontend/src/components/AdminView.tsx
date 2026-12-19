@@ -292,7 +292,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   return (
     <div className="flex-1 flex flex-col max-w-5xl w-full mx-auto px-3 sm:px-6 pt-4 pb-10 gap-4">
       {/* Tabs */}
-      <div className="grid grid-cols-3 gap-2 bg-white p-1.5 rounded-2xl border border-orange-200">
+      <div className="grid grid-cols-3 gap-2 bg-surface p-1.5 rounded-xl border border-line">
         <button
           type="button"
           onClick={() => setActiveTab('events')}
@@ -446,8 +446,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
               return (
                 <div
                   key={ev.eventId}
-                  className={`bg-white rounded-2xl border p-4 flex flex-col gap-3 ${
-                    isCurrent ? 'border-brand-500 ring-2 ring-brand-200' : 'border-slate-200'
+                  className={`bg-surface rounded-xl border p-4 flex flex-col gap-3 ${
+                    isCurrent ? 'border-ink' : 'border-line'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">

@@ -65,22 +65,6 @@ export const KioskHeader: React.FC = () => {
         )}
 
         <button
-          onClick={toggleTheme}
-          className="paper-card flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-200 text-xs font-bold transition-colors cursor-pointer active:scale-95"
-          title={themeLabel}
-          aria-label={themeLabel}
-        >
-          {theme === 'christmas' ? (
-            <Snowflake className="w-4 h-4 text-sky-600" />
-          ) : theme === 'graduation' ? (
-            <Sparkles className="w-4 h-4 text-violet-500" />
-          ) : (
-            <Palette className="w-4 h-4 text-ischool-600" />
-          )}
-          <span className="hidden lg:inline">{themeLabel}</span>
-        </button>
-
-        <button
           onClick={() => window.open('/display', 'iSchoolCustomerDisplay', 'width=1280,height=720')}
           className="paper-card flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-ischool-50 hover:bg-ischool-100 text-ischool-700 border border-ischool-200 text-sm font-bold transition-colors cursor-pointer active:scale-95"
           title={t.openTvDisplay}

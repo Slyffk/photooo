@@ -267,7 +267,7 @@ export const CashierView: React.FC<CashierViewProps> = ({
   return (
     <div className="flex-1 flex flex-col max-w-5xl w-full mx-auto px-3 sm:px-6 pt-3 pb-28 sm:pb-8">
       {/* Segmented Tab Switcher */}
-      <div className="grid grid-cols-2 gap-2 bg-white p-1.5 rounded-2xl border border-orange-200 mb-4">
+      <div className="grid grid-cols-2 gap-2 bg-surface p-1.5 rounded-xl border border-line mb-4">
         <button
           type="button"
           onClick={() => setActiveTab('form')}
