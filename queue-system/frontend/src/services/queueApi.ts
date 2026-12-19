@@ -194,8 +194,14 @@ export const queueApi = {
     pin: string,
     data: {
       queueId: string;
+      customerName?: string;
+      contact?: string;
       templateItems?: TemplateOrderItem[];
       cutOption?: CutOption;
+      paymentMethod?: PaymentMethod;
+      isFollowed?: boolean;
+      finalAmount?: number;
+      slipBase64?: string;
       notes?: string;
     }
   ) =>

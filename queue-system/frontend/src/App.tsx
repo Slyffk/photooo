@@ -8,6 +8,8 @@ import { BoothView } from './components/BoothView';
 import { AdminView } from './components/AdminView';
 import type { EventItem, PricingConfig, QueueItem, QueueSummary, StaffRole, TemplateOption } from './types';
 
+const STORAGE_PIN_KEY = 'photobooth_queue_saved_pin';
+
 type QueueTheme = 'ischool' | 'graduation' | 'christmas' | 'paper';
 const QUEUE_THEME_STORAGE_KEY = 'queue_system_theme_v1';
 const THEME_ORDER: QueueTheme[] = ['ischool', 'graduation', 'christmas', 'paper'];
@@ -45,6 +47,24 @@ export const App: React.FC = () => {
   const refreshingRef = useRef(false);
 
   const t = locales[lang];
+
+  useEffect(() => {
+    const savedPin = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_PIN_KEY) : '';
+    if (!savedPin) return;
+    queueApi
+      .verifyPin(savedPin)
+      .then((res) => {
+        setPin(savedPin);
+        setRole(res.role);
+        setPricing(res.pricing);
+        setTemplates(res.templates);
+        if (res.activeEvent) setActiveEvent(res.activeEvent);
+        if (res.events) setEvents(res.events);
+      })
+      .catch(() => {
+        if (typeof localStorage !== 'undefined') localStorage.removeItem(STORAGE_PIN_KEY);
+      });
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -103,6 +123,9 @@ export const App: React.FC = () => {
   }, [pin, role, loadQueues]);
 
   const handleLogout = () => {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(STORAGE_PIN_KEY);
+    }
     setPin('');
     setRole(null);
     setQueues([]);
@@ -182,6 +205,9 @@ export const App: React.FC = () => {
         <PinGate
           lang={lang}
           onAuthenticated={(auth) => {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem(STORAGE_PIN_KEY, auth.pin);
+            }
             setPin(auth.pin);
             setRole(auth.role);
             setPricing(auth.pricing);

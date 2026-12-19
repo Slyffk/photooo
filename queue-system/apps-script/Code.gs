@@ -230,10 +230,10 @@ function doPost(e) {
     }
 
     if (action === 'updateQueueDetails') {
-      if (role !== 'booth') {
+      if (role !== 'booth' && role !== 'cashier') {
         return jsonOut({ status: 'error', msg: 'permission_denied_booth_only' });
       }
-      return handleUpdateQueueDetails(ss, req);
+      return handleUpdateQueueDetails(ss, settings, activeEvent, req);
     }
 
     if (action === 'updatePricing') {
@@ -480,12 +480,21 @@ function handleUpdateQueueStatus(ss, req) {
   }
 }
 
-function handleUpdateQueueDetails(ss, req) {
+function handleUpdateQueueDetails(ss, settings, activeEvent, req) {
   var queueId = String(req.queueId || '').trim();
   if (!queueId) {
     return jsonOut({ status: 'error', msg: 'missing_queue_id' });
   }
 
+  if (req.customerName !== undefined) {
+    var cleanName = String(req.customerName || '').trim();
+    if (!cleanName || cleanName.length > 80) {
+      return jsonOut({ status: 'error', msg: 'invalid_customer_name' });
+    }
+  }
+  if (req.paymentMethod !== undefined && ALLOWED_PAYMENT_METHODS.indexOf(String(req.paymentMethod).trim()) === -1) {
+    return jsonOut({ status: 'error', msg: 'invalid_payment_method' });
+  }
   if (req.cutOption !== undefined && ALLOWED_CUT_OPTIONS.indexOf(String(req.cutOption).trim()) === -1) {
     return jsonOut({ status: 'error', msg: 'invalid_cut_option' });
   }
@@ -512,6 +521,13 @@ function handleUpdateQueueDetails(ss, req) {
       return jsonOut({ status: 'error', msg: 'queue_not_found' });
     }
 
+    if (req.customerName !== undefined && headers.customer_name) {
+      sheet.getRange(rowIdx, headers.customer_name).setValue(String(req.customerName).trim());
+    }
+    if (req.contact !== undefined && headers.contact) {
+      sheet.getRange(rowIdx, headers.contact).setValue(String(req.contact || '').trim().slice(0, 80));
+    }
+
     if (parsedItems && parsedItems.items) {
       var itemSummary = summarizeTemplateItems(parsedItems.items);
       if (headers.template_id) sheet.getRange(rowIdx, headers.template_id).setValue(itemSummary.primaryId);
@@ -521,6 +537,54 @@ function handleUpdateQueueDetails(ss, req) {
         sheet.getRange(rowIdx, headers.template_items_json).setValue(JSON.stringify(parsedItems.items));
       }
     }
+
+    if (req.paymentMethod !== undefined && headers.payment_method) {
+      sheet.getRange(rowIdx, headers.payment_method).setValue(String(req.paymentMethod).trim());
+    }
+    if (req.isFollowed !== undefined && headers.is_followed) {
+      var followedFlag = req.isFollowed === true || String(req.isFollowed).toLowerCase() === 'true';
+      sheet.getRange(rowIdx, headers.is_followed).setValue(followedFlag ? 'true' : 'false');
+    }
+
+    if (parsedItems || req.paymentMethod !== undefined || req.isFollowed !== undefined) {
+      var pricing = buildPricingConfig(settings, activeEvent);
+      var effectiveItems = parsedItems && parsedItems.items ? parsedItems.items : [];
+      if (effectiveItems.length === 0 && headers.template_items_json) {
+        try {
+          effectiveItems = JSON.parse(String(sheet.getRange(rowIdx, headers.template_items_json).getValue() || '[]'));
+        } catch (ignore) {}
+      }
+      var subtotal = 0;
+      for (var i = 0; i < effectiveItems.length; i++) {
+        subtotal += pricing.firstSheetPrice + Math.max(0, effectiveItems[i].copies - 1) * pricing.extraSheetPrice;
+      }
+      var curPay = req.paymentMethod !== undefined
+        ? String(req.paymentMethod).trim()
+        : (headers.payment_method ? String(sheet.getRange(rowIdx, headers.payment_method).getValue() || 'transfer').trim() : 'transfer');
+      var curFollow = req.isFollowed !== undefined
+        ? (req.isFollowed === true || String(req.isFollowed).toLowerCase() === 'true')
+        : (headers.is_followed ? String(sheet.getRange(rowIdx, headers.is_followed).getValue()).toLowerCase() === 'true' : false);
+      var discAmt = curPay !== 'free' && curFollow ? Math.min(subtotal, pricing.followDiscount) : 0;
+      var calcAmt = curPay === 'free' ? 0 : Math.max(0, subtotal - discAmt);
+      if (headers.discount_amount) sheet.getRange(rowIdx, headers.discount_amount).setValue(discAmt);
+      if (headers.calculated_amount) sheet.getRange(rowIdx, headers.calculated_amount).setValue(calcAmt);
+    }
+
+    if (req.finalAmount !== undefined && req.finalAmount !== '' && headers.final_amount) {
+      var nextFinal = Number(req.finalAmount);
+      if (!isNaN(nextFinal) && nextFinal >= 0) {
+        sheet.getRange(rowIdx, headers.final_amount).setValue(nextFinal);
+      }
+    }
+
+    if (req.slipBase64 && headers.slip_url) {
+      var custName = req.customerName !== undefined
+        ? String(req.customerName).trim()
+        : (headers.customer_name ? String(sheet.getRange(rowIdx, headers.customer_name).getValue() || 'customer') : 'customer');
+      var newSlipUrl = saveSlipToDrive(ss, settings, activeEvent, custName, req.slipBase64);
+      sheet.getRange(rowIdx, headers.slip_url).setValue(newSlipUrl);
+    }
+
     if (req.cutOption !== undefined && headers.cut_option) {
       sheet.getRange(rowIdx, headers.cut_option).setValue(String(req.cutOption).trim());
     }

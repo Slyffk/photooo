@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   ClipboardList,
+  Edit3,
   ExternalLink,
   Heart,
   Image as ImageIcon,
@@ -75,8 +76,50 @@ export const CashierView: React.FC<CashierViewProps> = ({
   const [notes, setNotes] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
+  const [editingQueue, setEditingQueue] = useState<QueueItem | null>(null);
   const [error, setError] = useState('');
   const [successToast, setSuccessToast] = useState('');
+
+  const resetForm = () => {
+    setEditingQueue(null);
+    setCustomerName('');
+    setContact('');
+    setSelectedItems(
+      templates[0]
+        ? [{ templateId: templates[0].templateId, templateName: templates[0].codeName, copies: 1 }]
+        : []
+    );
+    setCutOption('cut');
+    setPaymentMethod('transfer');
+    setIsFollowed(false);
+    setCustomAmountEnabled(false);
+    setCustomAmount('');
+    setSlipBase64('');
+    setNotes('');
+    setStep(1);
+  };
+
+  const startEditQueue = (q: QueueItem) => {
+    setEditingQueue(q);
+    setCustomerName(q.customerName);
+    setContact(q.contact || '');
+    setSelectedItems(
+      q.templateItems?.length
+        ? q.templateItems
+        : [{ templateId: q.templateId, templateName: q.templateName, copies: q.copies }]
+    );
+    setCutOption(q.cutOption || 'cut');
+    setPaymentMethod(q.paymentMethod || 'transfer');
+    setIsFollowed(Boolean(q.isFollowed));
+    const isCustom = q.finalAmount !== q.calculatedAmount;
+    setCustomAmountEnabled(isCustom);
+    setCustomAmount(isCustom ? String(q.finalAmount) : '');
+    setSlipBase64('');
+    setNotes(q.notes || '');
+    setError('');
+    setActiveTab('form');
+    setStep(1);
+  };
 
   const orderPricing = useMemo(
     () => calculateOrderPricing(selectedItems, paymentMethod, isFollowed, pricing),
@@ -167,42 +210,46 @@ export const CashierView: React.FC<CashierViewProps> = ({
     setSubmitting(true);
     setError('');
     try {
-      const res = await queueApi.createQueue(pin, {
-        customerName: cleanName,
-        contact: contact.trim(),
-        cutOption,
-        isFollowed,
-        templateItems: selectedItems,
-        paymentMethod,
-        finalAmount,
-        slipBase64: slipBase64 || undefined,
-        notes: notes.trim()
-      });
+      if (editingQueue) {
+        await queueApi.updateQueueDetails(pin, {
+          queueId: editingQueue.queueId,
+          customerName: cleanName,
+          contact: contact.trim(),
+          cutOption,
+          isFollowed,
+          templateItems: selectedItems,
+          paymentMethod,
+          finalAmount,
+          slipBase64: slipBase64 || undefined,
+          notes: notes.trim()
+        });
+        onRefresh();
+        setSuccessToast(`อัปเดตคิว ${editingQueue.queueNumber} (${cleanName}) เรียบร้อย!`);
+        window.setTimeout(() => setSuccessToast(''), 4000);
+        resetForm();
+        setActiveTab('list');
+      } else {
+        const res = await queueApi.createQueue(pin, {
+          customerName: cleanName,
+          contact: contact.trim(),
+          cutOption,
+          isFollowed,
+          templateItems: selectedItems,
+          paymentMethod,
+          finalAmount,
+          slipBase64: slipBase64 || undefined,
+          notes: notes.trim()
+        });
 
-      onQueueCreated(res.queue);
-      setSuccessToast(
-        t.queueCreatedToast
-          .replace('{qnum}', res.queue.queueNumber)
-          .replace('{name}', res.queue.customerName)
-      );
-      window.setTimeout(() => setSuccessToast(''), 4000);
-
-      // Reset to fresh Step 1
-      setCustomerName('');
-      setContact('');
-      setSelectedItems(
-        templates[0]
-          ? [{ templateId: templates[0].templateId, templateName: templates[0].codeName, copies: 1 }]
-          : []
-      );
-      setCutOption('cut');
-      setPaymentMethod('transfer');
-      setIsFollowed(false);
-      setCustomAmountEnabled(false);
-      setCustomAmount('');
-      setSlipBase64('');
-      setNotes('');
-      setStep(1);
+        onQueueCreated(res.queue);
+        setSuccessToast(
+          t.queueCreatedToast
+            .replace('{qnum}', res.queue.queueNumber)
+            .replace('{name}', res.queue.customerName)
+        );
+        window.setTimeout(() => setSuccessToast(''), 4000);
+        resetForm();
+      }
     } catch (err: any) {
       setError(translateError(lang, err?.message || 'network_error'));
     } finally {
@@ -723,6 +770,16 @@ export const CashierView: React.FC<CashierViewProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2 flex-shrink-0">
+                      {q.status === 'waiting' && (
+                        <button
+                          type="button"
+                          onClick={() => startEditQueue(q)}
+                          className="p-2 rounded-xl bg-brand-50 text-brand-700 hover:bg-brand-100"
+                          aria-label={t.btnEditSpecs}
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                      )}
                       {q.slipUrl && (
                         <a
                           href={q.slipUrl}
