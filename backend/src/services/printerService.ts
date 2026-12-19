@@ -129,7 +129,7 @@ class WindowsPrinterService {
     const now = new Date().toISOString();
 
     const printerName = request.printerName || await this.getDefaultPrinter();
-    const copies = Math.max(1, Math.min(10, request.copies || 1));
+    const copies = Math.max(1, request.copies || 1);
     const paperSize = request.paperSize || '4x6';
     const orientation = request.orientation || 'portrait';
 

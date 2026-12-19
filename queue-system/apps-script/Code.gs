@@ -290,7 +290,7 @@ function normalizeTemplateItems(req) {
     var tid = parseInt(it.templateId, 10);
     var tname = String(it.templateName || tid || '').trim();
     var c = parseInt(it.copies, 10);
-    if (isNaN(tid) || tid <= 0 || isNaN(c) || c < 1 || c > 10) {
+    if (isNaN(tid) || tid <= 0 || isNaN(c) || c < 1) {
       return { error: 'invalid_template' };
     }
     items.push({ templateId: tid, templateName: tname, copies: c });
@@ -299,7 +299,7 @@ function normalizeTemplateItems(req) {
     var singleId = parseInt(req.templateId, 10);
     var singleCopies = parseInt(req.copies, 10);
     if (isNaN(singleId) || singleId <= 0) return { error: 'invalid_template' };
-    if (isNaN(singleCopies) || singleCopies < 1 || singleCopies > 10) return { error: 'invalid_copies' };
+    if (isNaN(singleCopies) || singleCopies < 1) return { error: 'invalid_copies' };
     items.push({
       templateId: singleId,
       templateName: String(req.templateName || singleId).trim(),
