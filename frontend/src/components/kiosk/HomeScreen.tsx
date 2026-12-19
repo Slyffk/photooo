@@ -29,9 +29,11 @@ export const HomeScreen: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     let timer: number | undefined;
     api.getSettings()
       .then((res) => {
+        if (cancelled) return;
         const url = String(res.settings?.queue_apps_script_url || '').trim();
         const pin = String(res.settings?.queue_booth_pin || '').trim();
         if (url && pin) {
@@ -43,12 +45,13 @@ export const HomeScreen: React.FC = () => {
       })
       .catch(() => {});
     return () => {
+      cancelled = true;
       if (timer) window.clearInterval(timer);
     };
   }, [fetchPendingQueues]);
 
   const handleCloseQueueWithoutShooting = async (q: RemoteQueueItem) => {
-    if (!queueCfg || queueBusyId) return;
+    if (!queueCfg || queueBusyId || isLoading) return;
     if (!window.confirm(`ยืนยันปิดคิว ${q.queueNumber} (${q.customerName}) โดยไม่ถ่ายใช่หรือไม่?`)) {
       return;
     }

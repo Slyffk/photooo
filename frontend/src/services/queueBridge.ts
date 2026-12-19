@@ -42,5 +42,24 @@ export const queueBridge = {
       pin,
       queueId,
       status
+    }),
+
+  syncTemplates: (
+    url: string,
+    adminPin: string,
+    templates: Array<{
+      templateId: number;
+      codeName: string;
+      layoutType: string;
+      isActive: boolean;
+      displayOrder: number;
+      imageFile?: string;
+      imageBase64?: string;
+    }>
+  ) =>
+    postQueueAction<{ templates: unknown[] }>(url, {
+      action: 'syncTemplates',
+      pin: adminPin,
+      templates
     })
 };

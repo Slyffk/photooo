@@ -164,7 +164,11 @@ export const CustomerDisplayScreen: React.FC = () => {
 
       {/* 1.5 Framed Live Slot View on TV during CAMERA — exact 1:1 aspect ratio with Control Viewfinder */}
       {isCameraFramed && activeSlot && (
-        <div className="relative w-screen h-screen bg-black flex items-center justify-center p-2 overflow-hidden">
+        <div
+          className={`relative w-screen h-screen bg-black flex items-center justify-center p-2 overflow-hidden ${
+            parsedSlots.length > 0 ? 'pr-[280px] lg:pr-[340px]' : ''
+          }`}
+        >
           <div
             className="relative rounded-3xl overflow-hidden shadow-2xl border-4 border-white bg-black flex items-center justify-center"
             style={{

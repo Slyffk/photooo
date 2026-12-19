@@ -324,24 +324,17 @@ export const BoothView: React.FC<BoothViewProps> = ({
                         : t.statusWaiting}
                     </span>
                     {(q.status === 'waiting' || q.status === 'shooting') && (
-                      <span
-                        role="button"
-                        tabIndex={0}
+                      <button
+                        type="button"
+                        disabled={busyAction}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (!busyAction) handleStatusChange(q.queueId, 'completed');
                         }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            if (!busyAction) handleStatusChange(q.queueId, 'completed');
-                          }
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex-shrink-0"
+                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex-shrink-0 disabled:opacity-50"
                       >
                         {t.statusCompleted}
-                      </span>
+                      </button>
                     )}
                   </button>
                 );

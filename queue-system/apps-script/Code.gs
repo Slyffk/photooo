@@ -257,6 +257,13 @@ function doPost(e) {
       return handleDeleteTemplate(ss, req);
     }
 
+    if (action === 'syncTemplates') {
+      if (role !== 'admin') {
+        return jsonOut({ status: 'error', msg: 'permission_denied_admin_only' });
+      }
+      return handleSyncTemplates(ss, settings, req);
+    }
+
     if (action === 'saveEvent') {
       if (role !== 'admin') {
         return jsonOut({ status: 'error', msg: 'permission_denied_admin_only' });
@@ -371,6 +378,12 @@ function handleCreateQueue(ss, settings, activeEvent, req) {
     slipUrl = saveSlipToDrive(ss, settings, activeEvent, customerName, req.slipBase64);
   }
 
+  var uploadedSlipUrl = '';
+  if (req.slipBase64) {
+    var slipCustName = req.customerName !== undefined ? String(req.customerName).trim() : 'customer';
+    uploadedSlipUrl = saveSlipToDrive(ss, settings, activeEvent, slipCustName, req.slipBase64);
+  }
+
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) {
     return jsonOut({ status: 'error', msg: 'server_busy_try_again' });
@@ -448,6 +461,12 @@ function handleUpdateQueueStatus(ss, req) {
     return jsonOut({ status: 'error', msg: 'invalid_status' });
   }
 
+  var uploadedSlipUrl = '';
+  if (req.slipBase64) {
+    var slipCustName = req.customerName !== undefined ? String(req.customerName).trim() : 'customer';
+    uploadedSlipUrl = saveSlipToDrive(ss, settings, activeEvent, slipCustName, req.slipBase64);
+  }
+
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) {
     return jsonOut({ status: 'error', msg: 'server_busy_try_again' });
@@ -507,6 +526,12 @@ function handleUpdateQueueDetails(ss, settings, activeEvent, req) {
     }
   }
 
+  var uploadedSlipUrl = '';
+  if (req.slipBase64) {
+    var slipCustName = req.customerName !== undefined ? String(req.customerName).trim() : 'customer';
+    uploadedSlipUrl = saveSlipToDrive(ss, settings, activeEvent, slipCustName, req.slipBase64);
+  }
+
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) {
     return jsonOut({ status: 'error', msg: 'server_busy_try_again' });
@@ -554,6 +579,13 @@ function handleUpdateQueueDetails(ss, settings, activeEvent, req) {
           effectiveItems = JSON.parse(String(sheet.getRange(rowIdx, headers.template_items_json).getValue() || '[]'));
         } catch (ignore) {}
       }
+      if (effectiveItems.length === 0 && headers.template_id) {
+        var fallbackTid = Number(sheet.getRange(rowIdx, headers.template_id).getValue() || 0);
+        var fallbackCopies = headers.copies ? Number(sheet.getRange(rowIdx, headers.copies).getValue() || 1) : 1;
+        if (fallbackTid > 0) {
+          effectiveItems = [{ templateId: fallbackTid, copies: Math.max(1, fallbackCopies) }];
+        }
+      }
       var subtotal = 0;
       for (var i = 0; i < effectiveItems.length; i++) {
         subtotal += pricing.firstSheetPrice + Math.max(0, effectiveItems[i].copies - 1) * pricing.extraSheetPrice;
@@ -577,12 +609,8 @@ function handleUpdateQueueDetails(ss, settings, activeEvent, req) {
       }
     }
 
-    if (req.slipBase64 && headers.slip_url) {
-      var custName = req.customerName !== undefined
-        ? String(req.customerName).trim()
-        : (headers.customer_name ? String(sheet.getRange(rowIdx, headers.customer_name).getValue() || 'customer') : 'customer');
-      var newSlipUrl = saveSlipToDrive(ss, settings, activeEvent, custName, req.slipBase64);
-      sheet.getRange(rowIdx, headers.slip_url).setValue(newSlipUrl);
+    if (uploadedSlipUrl && headers.slip_url) {
+      sheet.getRange(rowIdx, headers.slip_url).setValue(uploadedSlipUrl);
     }
 
     if (req.cutOption !== undefined && headers.cut_option) {
@@ -1155,6 +1183,92 @@ function getActiveEvent(ss, settings) {
     if (events[i].eventId === targetId) return events[i];
   }
   return events[0];
+}
+
+function handleSyncTemplates(ss, settings, req) {
+  var incoming = Array.isArray(req.templates) ? req.templates : [];
+  if (incoming.length === 0) {
+    return jsonOut({ status: 'error', msg: 'invalid_template' });
+  }
+
+  var prepared = [];
+  for (var k = 0; k < incoming.length; k++) {
+    var item = incoming[k];
+    var tid = parseInt(item && item.templateId, 10);
+    if (isNaN(tid) || tid <= 0) continue;
+    var codeName = String(item.codeName || tid).trim().slice(0, 40);
+    var uploadedUrl = '';
+    if (item.imageBase64) {
+      var fileId = saveImageToDrive(ss, settings, {
+        settingKey: 'template_folder_id',
+        defaultFolderName: 'Photobooth_Templates',
+        prefix: 'tpl_',
+        nameHint: codeName,
+        base64: item.imageBase64
+      });
+      uploadedUrl = 'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w800';
+    }
+    prepared.push({
+      tid: tid,
+      codeName: codeName,
+      layoutType: String(item.layoutType || 'strip_double_3').trim().slice(0, 40) || 'strip_double_3',
+      isActive: item.isActive === false || String(item.isActive) === '0' ? 0 : 1,
+      displayOrder: parseInt(item.displayOrder, 10) || (prepared.length + 1),
+      imageFile: String(item.imageFile || '').trim(),
+      uploadedUrl: uploadedUrl
+    });
+  }
+  if (prepared.length === 0) {
+    return jsonOut({ status: 'error', msg: 'invalid_template' });
+  }
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) {
+    return jsonOut({ status: 'error', msg: 'server_busy_try_again' });
+  }
+  try {
+    var tSheet = ss.getSheetByName(SHEET_TEMPLATES) || ss.insertSheet(SHEET_TEMPLATES);
+    ensureHeaders(tSheet, TEMPLATE_HEADERS);
+    var headers = getHeaderMap(tSheet);
+
+    var existingMap = {};
+    if (tSheet.getLastRow() > 1) {
+      var existingRows = tSheet.getDataRange().getValues();
+      for (var i = 1; i < existingRows.length; i++) {
+        var r = existingRows[i];
+        var oldId = Number(headers.template_id ? r[headers.template_id - 1] : 0);
+        if (oldId > 0) {
+          existingMap[oldId] = {
+            imageFile: String(headers.image_file ? r[headers.image_file - 1] || '' : '').trim(),
+            eventId: headers.event_id ? (r[headers.event_id - 1] || '') : ''
+          };
+        }
+      }
+      tSheet.getRange(2, 1, tSheet.getLastRow() - 1, tSheet.getLastColumn()).clearContent();
+    }
+
+    for (var j = 0; j < prepared.length; j++) {
+      var p = prepared[j];
+      var prev = existingMap[p.tid] || { imageFile: '', eventId: '' };
+      var imgUrl = p.uploadedUrl || p.imageFile || prev.imageFile || ('/templates/tpl_' + p.tid + '.png');
+
+      var targetRow = j + 2;
+      if (headers.template_id) tSheet.getRange(targetRow, headers.template_id).setValue(p.tid);
+      if (headers.code_name) tSheet.getRange(targetRow, headers.code_name).setValue(p.codeName);
+      if (headers.image_file) tSheet.getRange(targetRow, headers.image_file).setValue(imgUrl);
+      if (headers.layout_type) tSheet.getRange(targetRow, headers.layout_type).setValue(p.layoutType);
+      if (headers.is_active) tSheet.getRange(targetRow, headers.is_active).setValue(p.isActive);
+      if (headers.display_order) tSheet.getRange(targetRow, headers.display_order).setValue(p.displayOrder);
+      if (headers.event_id) tSheet.getRange(targetRow, headers.event_id).setValue(prev.eventId);
+    }
+
+    return jsonOut({
+      status: 'success',
+      templates: readTemplatesList(ss, true, 0)
+    });
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function handleSaveEvent(ss, settings, req) {

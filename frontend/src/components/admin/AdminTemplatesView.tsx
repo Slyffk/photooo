@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Plus, Edit2, Trash2, CheckCircle2, XCircle, Upload, FolderPlus, RefreshCw, Folder } from 'lucide-react';
 import { api } from '../../services/api';
+import { queueBridge } from '../../services/queueBridge';
 import { useLanguage } from '../../context/LanguageContext';
 import type { Template } from '../../types';
 import { TouchButton } from '../common/TouchButton';
@@ -15,7 +16,66 @@ export const AdminTemplatesView: React.FC = () => {
   const [showNewFolder, setShowNewFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [syncing, setSyncing] = useState(false);
+  const [syncingQueue, setSyncingQueue] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
+
+  const imageUrlToBase64 = (url: string): Promise<string | undefined> =>
+    new Promise((resolve) => {
+      if (!url) return resolve(undefined);
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const maxSide = 800;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return resolve(undefined);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/png'));
+      };
+      img.onerror = () => resolve(undefined);
+      img.src = url;
+    });
+
+  const handleSyncToQueueSystem = async () => {
+    if (syncingQueue) return;
+    setSyncingQueue(true);
+    setSyncMessage(null);
+    try {
+      const { settings } = await api.getSettings();
+      const url = String(settings?.queue_apps_script_url || '').trim();
+      const adminPin = String(settings?.queue_admin_pin || '').trim();
+      if (!url || !adminPin) {
+        alert('กรุณากรอก Apps Script Web App URL และ Admin PIN ในหน้า System Settings ก่อนซิงค์');
+        return;
+      }
+
+      const payload = await Promise.all(
+        templates.map(async (tpl, idx) => {
+          const imgSrc = tpl.thumbnail_url || tpl.overlay_url || '';
+          const imageBase64 = await imageUrlToBase64(imgSrc);
+          return {
+            templateId: tpl.id,
+            codeName: (tpl.name_th || tpl.name_en || String(tpl.id)).trim(),
+            layoutType: tpl.layout_type || 'strip_double_3',
+            isActive: Boolean(tpl.is_active),
+            displayOrder: idx + 1,
+            imageFile: imgSrc,
+            imageBase64
+          };
+        })
+      );
+
+      await queueBridge.syncTemplates(url, adminPin, payload);
+      setSyncMessage(`ซิงค์เทมเพลต ${payload.length} รายการ (พร้อมรูป) ไประบบจองคิวเรียบร้อย!`);
+    } catch (err: any) {
+      alert(err?.message || 'ซิงค์ไประบบจองคิวไม่สำเร็จ');
+    } finally {
+      setSyncingQueue(false);
+    }
+  };
   const [loading, setLoading] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<Partial<Template> | null>(null);
   const [isCreating, setIsCreating] = useState(false);
@@ -227,6 +287,16 @@ export const AdminTemplatesView: React.FC = () => {
             icon={<RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />}
           >
             {syncing ? t.tplSyncing : t.tplSyncFolderBtn}
+          </TouchButton>
+
+          <TouchButton
+            variant="secondary"
+            size="sm"
+            onClick={handleSyncToQueueSystem}
+            disabled={syncingQueue}
+            icon={<Upload className={`w-4 h-4 ${syncingQueue ? 'animate-pulse' : ''}`} />}
+          >
+            {syncingQueue ? 'กำลังซิงค์...' : 'ซิงค์ไประบบจองคิว'}
           </TouchButton>
 
           <TouchButton

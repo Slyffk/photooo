@@ -241,6 +241,16 @@ export const AdminSettingsView: React.FC = () => {
                 className="w-full px-3.5 py-2.5 rounded-xl border border-cream-300 font-mono text-xs bg-cream-50 focus:outline-none"
               />
             </div>
+            <div>
+              <label className="block text-xs font-bold text-neutral-500 mb-1">Admin PIN (for Syncing Templates)</label>
+              <input
+                type="password"
+                placeholder="Admin PIN from Google Sheet"
+                value={settings.queue_admin_pin || ''}
+                onChange={(e) => handleChange('queue_admin_pin', e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-cream-300 font-mono text-xs bg-cream-50 focus:outline-none"
+              />
+            </div>
           </div>
         </div>
 

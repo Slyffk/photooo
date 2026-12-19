@@ -49,11 +49,13 @@ export const App: React.FC = () => {
   const t = locales[lang];
 
   useEffect(() => {
+    let cancelled = false;
     const savedPin = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_PIN_KEY) : '';
     if (!savedPin) return;
     queueApi
       .verifyPin(savedPin)
       .then((res) => {
+        if (cancelled) return;
         setPin(savedPin);
         setRole(res.role);
         setPricing(res.pricing);
@@ -62,8 +64,11 @@ export const App: React.FC = () => {
         if (res.events) setEvents(res.events);
       })
       .catch(() => {
-        if (typeof localStorage !== 'undefined') localStorage.removeItem(STORAGE_PIN_KEY);
+        if (!cancelled && typeof localStorage !== 'undefined') localStorage.removeItem(STORAGE_PIN_KEY);
       });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -129,6 +134,9 @@ export const App: React.FC = () => {
     setPin('');
     setRole(null);
     setQueues([]);
+    setTemplates([]);
+    setActiveEvent(undefined);
+    setEvents([]);
   };
 
   return (

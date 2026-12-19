@@ -245,7 +245,7 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         queueBridge.updateStatus(url, pin, queue.queueId, 'shooting').catch(() => {});
       }
 
-      await confirmTemplate(matchedTpl);
+      await confirmTemplate(matchedTpl, newSession);
     } catch (err: any) {
       setError(err?.message || 'Could not start queue session');
     } finally {
@@ -257,6 +257,7 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // 1. Start new session - goes directly to Template Selection (guarded against double-tap)
   const startNewSession = async () => {
     if (startingSessionRef.current) return;
+    setActiveQueue(null);
     startingSessionRef.current = true;
     setIsLoading(true);
     setError(null);
@@ -298,7 +299,7 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   // 3. Select & confirm template
-  const confirmTemplate = async (selectedTemplate: Template) => {
+  const confirmTemplate = async (selectedTemplate: Template, sessionOverride?: Session | null) => {
     setTemplate(selectedTemplate);
 
     let shotCount = 4;
@@ -317,7 +318,8 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setSlotAssignments(initialSlots);
     setMode(selectedTemplate.layout_type as any);
 
-    if (session) {
+    const targetSession = sessionOverride !== undefined ? sessionOverride : session;
+    if (targetSession) {
       setSession((prev) => prev ? {
         ...prev,
         template_id: selectedTemplate.id,
@@ -326,7 +328,7 @@ export const KioskProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } : null);
 
       try {
-        await api.updateSession(session.id, {
+        await api.updateSession(targetSession.id, {
           templateId: selectedTemplate.id,
           photo_count: shotCount,
           mode: selectedTemplate.layout_type as any
